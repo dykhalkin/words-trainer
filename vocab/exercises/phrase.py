@@ -10,7 +10,7 @@ from psycopg import AsyncConnection
 
 from ..languages import ExerciseContext, language_spec
 from ..models import Phrase, Word
-from .base import CheckResult, GeneratedExercise, check_text
+from .base import CheckResult, GeneratedExercise, check_text, normalize
 
 TOKEN_RE = re.compile(r"[^\W\d_]+(?:[-'’][^\W\d_]+)*", flags=re.UNICODE)
 
@@ -88,8 +88,8 @@ class Context:
             return None
         payload = {
             "prompt": (
-                f"Составь короткую реплику {language_spec(context.language).prompt_name_ru}, "
-                f"передающую смысл «{word.translation}». Используй фразу «{word.lemma}»."
+                f"Составь одно полное предложение {language_spec(context.language).prompt_name_ru} "
+                f"с выражением «{word.lemma}» ({word.sense or word.translation})."
             )
         }
         expected = {
@@ -97,7 +97,7 @@ class Context:
             "phrase": word.lemma,
             "phrase_type": word.phrase_type,
             "example": word.example,
-            "accepted": [word.lemma, word.example],
+            "accepted": [word.example],
         }
         return GeneratedExercise(
             payload,
@@ -111,9 +111,7 @@ class Context:
 
     @staticmethod
     def check(expected: dict, answer: str) -> CheckResult:
-        return check_text(
-            answer,
-            list(expected.get("accepted") or [expected["answer"]]),
-            expected["answer"],
-            exact_quality=5,
-        )
+        canonical = expected.get("example") or expected["answer"]
+        if normalize(answer) == normalize(expected.get("phrase", expected["answer"])):
+            return CheckResult(False, 1, canonical, "Нужно полное предложение, а не копия фразы.")
+        return check_text(answer, [canonical], canonical, exact_quality=5)

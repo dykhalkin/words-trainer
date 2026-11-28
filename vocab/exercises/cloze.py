@@ -20,7 +20,7 @@ SEPARABLE_PREFIXES = (
 )
 
 
-REFLEXIVE_PRONOUNS = {"mich", "dich", "sich", "uns", "euch"}
+REFLEXIVE_PRONOUNS = {"mich", "dich", "sich", "uns", "euch", "mir", "dir"}
 AUXILIARY_FORMS = {
     "bin",
     "bist",
@@ -122,6 +122,8 @@ def find_blank(word: Word) -> str | None:
     for tok in tokens:
         if tok.lower() in forms:
             return tok
+    if isinstance(word, Verb):
+        return None  # Do not guess a target when structured forms do not match.
     for stem in stems(word):
         s = stem.lower()
         for tok in tokens:
@@ -150,8 +152,10 @@ async def generate(
     sentence = re.sub(rf"\b{re.escape(target)}\b", gap, word.example, count=1)
     payload = {
         "prompt": f"Вставь пропущенное слово: {sentence}",
-        "hint": word.translation,
+        "hint": word.sense or word.translation,
     }
+    if word.usage_context:
+        payload["prompt"] += f"\nСитуация: {word.usage_context}"
     expected = {"answer": target, "sentence": word.example}
     return GeneratedExercise(
         payload, expected, "free_text", context.language, "tutor_on_mismatch"

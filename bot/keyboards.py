@@ -213,7 +213,7 @@ def youglish_url(query: str) -> str:
 
 
 def post_answer_keyboard(
-    task_id: str, query: str, *, can_compare: bool = False
+    task_id: str, query: str, *, can_compare: bool = False, can_continue: bool = False
 ) -> InlineKeyboardMarkup:
     markup = InlineKeyboardMarkup(
         inline_keyboard=[
@@ -259,6 +259,10 @@ def post_answer_keyboard(
                 ),
             ],
         )
+    if can_continue and not can_compare:
+        markup.inline_keyboard.insert(0, [InlineKeyboardButton(
+            text="Дальше", callback_data=FlowCallback(task_id=task_id, action="next").pack()
+        )])
     return markup
 
 
@@ -423,3 +427,12 @@ def pending_keyboard(pending_id: str) -> InlineKeyboardMarkup:
             ]
         ]
     )
+
+
+def report_kind_keyboard(task_id: str) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for label, action in [("Ошибка в карточке", "report_card"), ("Непонятный вопрос", "report_exercise"),
+                          ("Не согласен с оценкой", "report_grading"), ("Отмена", "cancel")]:
+        builder.button(text=label, callback_data=WordActionCallback(task_id=task_id, action=action))
+    builder.adjust(1)
+    return builder.as_markup()

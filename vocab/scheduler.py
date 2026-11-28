@@ -28,7 +28,7 @@ PHRASE_STAGE_TYPES = {
     0: ["choice"],
     1: ["flashcard_ru_de"],
     2: ["phrase_cloze", "flashcard_ru_de"],
-    3: ["phrase_context", "phrase_cloze", "flashcard_ru_de"],
+    3: ["phrase_cloze", "flashcard_ru_de"],
 }
 DEFAULT_NEW_SCAN = 5
 PRACTICE_NEW_EVERY = 4
@@ -452,8 +452,8 @@ async def create_task(
             await conn.execute(
                 """INSERT INTO tasks(
                        id, user_id, word_id, session_id, type, payload, expected, expires_at,
-                       response_mode, answer_language, grading_policy, objective, visible_constraints
-                   ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                       response_mode, answer_language, grading_policy, objective, visible_constraints, material_version
+                   ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                 (
                     task_id,
                     user_id,
@@ -468,6 +468,7 @@ async def create_task(
                     produced.grading_policy,
                     produced.objective,
                     Jsonb(produced.visible_constraints or {}),
+                    "card-quality-v1",
                 ),
             )
             if session_id:
@@ -689,6 +690,11 @@ async def _commit_review(
                correct = %s, verdict = %s WHERE id = %s""",
         (answer, correct, Jsonb(verdict), task["id"]),
     )
+    if not task_valid:
+        await conn.execute("""INSERT INTO issue_reports(user_id,word_id,task_id,category,reason,card_snapshot,task_snapshot)
+            SELECT %s,%s,t.id,'grading',%s,%s,to_jsonb(t) FROM tasks t WHERE t.id=%s
+            ON CONFLICT (user_id,task_id) WHERE status='open' AND task_id IS NOT NULL DO NOTHING""",
+            (task["user_id"],task["word_id"],grader_feedback or note or "Проверка задания требует разбора",Jsonb(card),task["id"]))
     if apply_srs:
         await conn.execute(
             """INSERT INTO reviews(
@@ -743,6 +749,7 @@ async def _commit_review(
         and task["answer_language"] == task["language"],
         "word": visible_word,
         "kind": card.get("kind", "other"),
+        "government": card.get("government", ""),
         "translation": card.get("translation", ""),
         "example": expected_data.get("reference_answer", "")
         if task["type"] == "context_llm"

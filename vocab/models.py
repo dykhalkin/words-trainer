@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import re
 
 PERSONS = ["ich", "du", "er/es/sie", "wir", "ihr", "Sie"]
 TENSES = ["praesens", "perfekt", "praeteritum"]
@@ -17,17 +18,22 @@ class Word:
     example: str
     pronunciation: str
     source_file: str = ""
+    recall_form: str = field(default="", kw_only=True)
+    sense: str = field(default="", kw_only=True)
+    usage_context: str = field(default="", kw_only=True)
+    government: str = field(default="", kw_only=True)
 
     @property
     def headword(self) -> str:
         """The bare word to practice, without article/preposition decoration."""
-        return self.lemma
+        return self.recall_form or self.lemma
 
 
 @dataclass
 class Noun(Word):
     article: str = ""  # der | die | das
     singular: str = ""  # Salbe
+    recall_number: str = "singular"
     plural_full: str = ""  # die Salben (may be empty)
 
     @property
@@ -45,17 +51,17 @@ class Verb(Word):
     # conjugation[tense] = list of 6 full cells ("ich bewege", ... "Sie bewegen")
     conjugation: dict[str, list[str]] = field(default_factory=dict)
 
+    forms: dict[str, list[str]] = field(default_factory=dict)
+
     @property
     def headword(self) -> str:
-        return self.lemma
+        return self.recall_form or self.lemma
 
     def form(self, tense: str, person_idx: int) -> str:
         """Conjugated cell without the pronoun, e.g. 'habe bewegt'."""
-        cell = self.conjugation[tense][person_idx]
-        pronoun = PERSONS[person_idx]
-        if cell.lower().startswith(pronoun.lower()):
-            return cell[len(pronoun):].strip()
-        return cell
+        if tense in self.forms and len(self.forms[tense]) == 6:
+            return self.forms[tense][person_idx]
+        return conjugated_form(self.conjugation[tense][person_idx], person_idx)
 
     def all_form_tokens(self) -> set[str]:
         """Every conjugated verb token (last word of each cell), for cloze matching."""
@@ -88,3 +94,19 @@ class Phrase(Word):
     """A multiword learning unit with language-independent exercise semantics."""
 
     phrase_type: str = "fixed"  # fixed | collocation | frame
+
+
+def conjugated_form(cell: str, person_idx: int) -> str:
+    """Read legacy full cells; subject variants are metadata, never lexical forms."""
+    subjects = ({"ich"}, {"du"}, {"er", "sie", "es"}, {"wir"}, {"ihr"}, {"sie"})
+    parts = cell.strip().split(maxsplit=1)
+    if len(parts) != 2:
+        return ""
+    subject = set(re.split(r"[/|]", parts[0].casefold()))
+    return parts[1].strip() if subject and subject <= subjects[person_idx] else ""
+
+
+def normalize_preposition(value: str) -> str:
+    """Legacy dashes represent direct government, not an actual preposition."""
+    value = value.strip().rstrip("+").strip()
+    return "" if value in {"—", "–", "-", "без предлога"} else value

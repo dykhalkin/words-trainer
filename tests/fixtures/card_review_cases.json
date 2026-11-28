@@ -1,0 +1,698 @@
+[
+  {
+    "word_id": 225,
+    "card": {
+      "kind": "verb",
+      "lemma": "sich etwas vorstellen",
+      "example": "Ich kann mir das gut vorstellen.",
+      "conjugation": {
+        "perfekt": [
+          "ich habe mir etwas vorgestellt",
+          "du hast dir etwas vorgestellt",
+          "er/sie/es hat sich etwas vorgestellt",
+          "wir haben uns etwas vorgestellt",
+          "ihr habt euch etwas vorgestellt",
+          "sie/Sie haben sich etwas vorgestellt"
+        ],
+        "praesens": [
+          "ich stelle mir etwas vor",
+          "du stellst dir etwas vor",
+          "er/sie/es stellt sich etwas vor",
+          "wir stellen uns etwas vor",
+          "ihr stellt euch etwas vor",
+          "sie/Sie stellen sich etwas vor"
+        ],
+        "praeteritum": [
+          "ich stellte mir etwas vor",
+          "du stelltest dir etwas vor",
+          "er/sie/es stellte sich etwas vor",
+          "wir stellten uns etwas vor",
+          "ihr stelltet euch etwas vor",
+          "sie/Sie stellten sich etwas vor"
+        ]
+      },
+      "source_file": "agent",
+      "translation": "представлять себе что-либо",
+      "pronunciation": "[zɪç ˈɛtvas ˈfɔʁʃtɛlən]"
+    },
+    "exercise_type": "flashcard_ru_de",
+    "prompt": "Скажи по-немецки: «представлять себе что-либо»",
+    "hint": "",
+    "answer": "Vorstellen sich an akk",
+    "expected": {
+      "kind": "verb",
+      "lemma": "sich etwas vorstellen",
+      "headword": "sich etwas vorstellen"
+    },
+    "patch": {
+      "sense": "мысленно представлять себе что-либо",
+      "usage_context": "Вы воображаете ситуацию или предмет.",
+      "government": "sich (Dat) + объект (Akk); без предлога an",
+      "recall_form": "sich vorstellen",
+      "pronunciation": "[zɪç ˈfɔʁʃtɛlən]"
+    },
+    "finding": "card"
+  },
+  {
+    "word_id": 271,
+    "card": {
+      "kind": "phrase",
+      "lemma": "jemandem über den Weg laufen",
+      "example": "Ich bin ihm über den Weg gelaufen.",
+      "phrase_type": "fixed",
+      "source_file": "agent",
+      "translation": "случайно встретить кого-либо",
+      "pronunciation": "йемандэм юбэр дэн вэг лауфэн"
+    },
+    "exercise_type": "phrase_context",
+    "prompt": "Составь короткую реплику по-немецки, передающую смысл «случайно встретить кого-либо». Используй фразу «jemandem über den Weg laufen».",
+    "hint": "",
+    "answer": "",
+    "expected": {
+      "answer": "jemandem über den Weg laufen",
+      "phrase": "jemandem über den Weg laufen",
+      "example": "Ich bin ihm über den Weg gelaufen.",
+      "accepted": [
+        "jemandem über den Weg laufen",
+        "Ich bin ihm über den Weg gelaufen."
+      ],
+      "phrase_type": "fixed",
+      "card_snapshot": {
+        "kind": "phrase",
+        "lemma": "jemandem über den Weg laufen",
+        "example": "Ich bin ihm über den Weg gelaufen.",
+        "phrase_type": "fixed",
+        "source_file": "agent",
+        "translation": "случайно встретить кого-либо",
+        "pronunciation": "йемандэм юбэр дэн вэг лауфэн"
+      }
+    },
+    "patch": {},
+    "finding": "unclear"
+  },
+  {
+    "word_id": 272,
+    "card": {
+      "kind": "phrase",
+      "lemma": "seit … Jahren befreundet sein",
+      "example": "Wir sind seit zehn Jahren befreundet.",
+      "phrase_type": "frame",
+      "source_file": "agent",
+      "translation": "быть друзьями уже ... лет",
+      "pronunciation": "зайт ... йарэн бэфройндэт зайн"
+    },
+    "exercise_type": "phrase_context",
+    "prompt": "Составь короткую реплику по-немецки, передающую смысл «быть друзьями уже ... лет». Используй фразу «seit … Jahren befreundet sein».",
+    "hint": "",
+    "answer": "",
+    "expected": {
+      "answer": "seit … Jahren befreundet sein",
+      "phrase": "seit … Jahren befreundet sein",
+      "example": "Wir sind seit zehn Jahren befreundet.",
+      "accepted": [
+        "seit … Jahren befreundet sein",
+        "Wir sind seit zehn Jahren befreundet."
+      ],
+      "phrase_type": "frame",
+      "card_snapshot": {
+        "kind": "phrase",
+        "lemma": "seit … Jahren befreundet sein",
+        "example": "Wir sind seit zehn Jahren befreundet.",
+        "phrase_type": "frame",
+        "source_file": "agent",
+        "translation": "быть друзьями уже ... лет",
+        "pronunciation": "зайт ... йарэн бэфройндэт зайн"
+      }
+    },
+    "patch": {
+      "sense": "дружить уже … лет",
+      "usage_context": "Скажите, сколько лет вы дружите с человеком."
+    },
+    "finding": "exercise"
+  },
+  {
+    "word_id": 275,
+    "card": {
+      "kind": "phrase",
+      "lemma": "eine feste Clique sein",
+      "example": "Wir sind eine feste Clique.",
+      "phrase_type": "collocation",
+      "source_file": "agent",
+      "translation": "быть сплочённой компанией друзей",
+      "pronunciation": "айнэ фэстэ кли́кэ"
+    },
+    "exercise_type": "phrase_context",
+    "prompt": "Составь короткую реплику по-немецки, передающую смысл «быть сплочённой компанией друзей». Используй фразу «eine feste Clique sein».",
+    "hint": "",
+    "answer": "",
+    "expected": {
+      "answer": "eine feste Clique sein",
+      "phrase": "eine feste Clique sein",
+      "example": "Wir sind eine feste Clique.",
+      "accepted": [
+        "eine feste Clique sein",
+        "Wir sind eine feste Clique."
+      ],
+      "phrase_type": "collocation",
+      "card_snapshot": {
+        "kind": "phrase",
+        "lemma": "eine feste Clique sein",
+        "example": "Wir sind eine feste Clique.",
+        "phrase_type": "collocation",
+        "source_file": "agent",
+        "translation": "быть сплочённой компанией друзей",
+        "pronunciation": "айнэ фэстэ кли́кэ"
+      }
+    },
+    "patch": {
+      "sense": "быть сплочённой компанией друзей",
+      "usage_context": "Расскажите о своей постоянной компании друзей.",
+      "pronunciation": "[ˈaɪ̯nə ˈfɛstə ˈklɪkə zaɪ̯n]"
+    },
+    "finding": "exercise"
+  },
+  {
+    "word_id": 278,
+    "card": {
+      "kind": "phrase",
+      "lemma": "jemanden aus den Augen verlieren",
+      "example": "Ich habe ihn aus den Augen verloren.",
+      "phrase_type": "fixed",
+      "source_file": "agent",
+      "translation": "потерять кого-либо из виду, перестать общаться",
+      "pronunciation": "йа́мдэн аус дэн а́угэн фэрли́рэн"
+    },
+    "exercise_type": "flashcard_ru_de",
+    "prompt": "Скажи по-немецки: «потерять кого-либо из виду, перестать общаться» (целиком фразой)",
+    "hint": "",
+    "answer": "Jemanden aus dem Augen verlieren",
+    "expected": {
+      "kind": "phrase",
+      "lemma": "jemanden aus den Augen verlieren",
+      "headword": "jemanden aus den Augen verlieren",
+      "phrase_type": "fixed",
+      "card_snapshot": {
+        "kind": "phrase",
+        "lemma": "jemanden aus den Augen verlieren",
+        "example": "Ich habe ihn aus den Augen verloren.",
+        "phrase_type": "fixed",
+        "source_file": "agent",
+        "translation": "потерять кого-либо из виду, перестать общаться",
+        "pronunciation": "йа́мдэн аус дэн а́угэн фэрли́рэн"
+      }
+    },
+    "patch": {},
+    "finding": "grading"
+  },
+  {
+    "word_id": 284,
+    "card": {
+      "kind": "other",
+      "lemma": "anscheinend",
+      "example": "Anscheinend hat er die Nachricht nicht bekommen.",
+      "source_file": "agent",
+      "translation": "по-видимому, очевидно",
+      "pronunciation": "[ˈanʃaɪ̯nənt]"
+    },
+    "exercise_type": "flashcard_ru_de",
+    "prompt": "Скажи по-немецки: «по-видимому, очевидно»",
+    "hint": "",
+    "answer": "Offensichtlich",
+    "expected": {
+      "kind": "other",
+      "lemma": "anscheinend",
+      "headword": "anscheinend",
+      "card_snapshot": {
+        "kind": "other",
+        "lemma": "anscheinend",
+        "example": "Anscheinend hat er die Nachricht nicht bekommen.",
+        "source_file": "agent",
+        "translation": "по-видимому, очевидно",
+        "pronunciation": "[ˈanʃaɪ̯nənt]"
+      }
+    },
+    "patch": {
+      "translation": "по-видимому; судя по внешним признакам",
+      "sense": "по-видимому, судя по внешним признакам",
+      "usage_context": "Есть косвенные признаки, но вы не утверждаете факт наверняка."
+    },
+    "finding": "exercise"
+  },
+  {
+    "word_id": 291,
+    "card": {
+      "kind": "verb",
+      "lemma": "schweigen",
+      "example": "Er schweigt dazu.",
+      "conjugation": {
+        "perfekt": [
+          "ich habe geschwiegen",
+          "du hast geschwiegen",
+          "er/sie/es hat geschwiegen",
+          "wir haben geschwiegen",
+          "ihr habt geschwiegen",
+          "sie/Sie haben geschwiegen"
+        ],
+        "praesens": [
+          "ich schweige",
+          "du schweigst",
+          "er/sie/es schweigt",
+          "wir schweigen",
+          "ihr schweigt",
+          "sie/Sie schweigen"
+        ],
+        "praeteritum": [
+          "ich schwieg",
+          "du schwiegst",
+          "er/sie/es schwieg",
+          "wir schwiegen",
+          "ihr schwiegt",
+          "sie/Sie schwiegen"
+        ]
+      },
+      "source_file": "agent",
+      "translation": "молчать",
+      "pronunciation": "[ˈʃvaɪ̯ɡn̩]"
+    },
+    "exercise_type": "cloze",
+    "prompt": "Вставь пропущенное слово: ____ schweigt dazu.",
+    "hint": "молчать",
+    "answer": "",
+    "expected": {
+      "answer": "Er",
+      "sentence": "Er schweigt dazu.",
+      "card_snapshot": {
+        "kind": "verb",
+        "lemma": "schweigen",
+        "example": "Er schweigt dazu.",
+        "conjugation": {
+          "perfekt": [
+            "ich habe geschwiegen",
+            "du hast geschwiegen",
+            "er/sie/es hat geschwiegen",
+            "wir haben geschwiegen",
+            "ihr habt geschwiegen",
+            "sie/Sie haben geschwiegen"
+          ],
+          "praesens": [
+            "ich schweige",
+            "du schweigst",
+            "er/sie/es schweigt",
+            "wir schweigen",
+            "ihr schweigt",
+            "sie/Sie schweigen"
+          ],
+          "praeteritum": [
+            "ich schwieg",
+            "du schwiegst",
+            "er/sie/es schwieg",
+            "wir schwiegen",
+            "ihr schwiegt",
+            "sie/Sie schwiegen"
+          ]
+        },
+        "source_file": "agent",
+        "translation": "молчать",
+        "pronunciation": "[ˈʃvaɪ̯ɡn̩]"
+      }
+    },
+    "patch": {
+      "sense": "молчать, ничего не говорить",
+      "usage_context": "Человек не высказывается по обсуждаемому вопросу."
+    },
+    "finding": "exercise"
+  },
+  {
+    "word_id": 505,
+    "card": {
+      "kind": "other",
+      "lemma": "zugänglich",
+      "example": "Das Gelände ist für Besucher zugänglich.",
+      "source_file": "agent",
+      "translation": "доступный",
+      "pronunciation": "[ˈtsuːɡɛŋlɪç]"
+    },
+    "exercise_type": "flashcard_ru_de",
+    "prompt": "Скажи по-немецки: «доступный»",
+    "hint": "",
+    "answer": "Vorhanden",
+    "expected": {
+      "kind": "other",
+      "lemma": "zugänglich",
+      "headword": "zugänglich",
+      "card_snapshot": {
+        "kind": "other",
+        "lemma": "zugänglich",
+        "example": "Das Gelände ist für Besucher zugänglich.",
+        "source_file": "agent",
+        "translation": "доступный",
+        "pronunciation": "[ˈtsuːɡɛŋlɪç]"
+      }
+    },
+    "patch": {
+      "translation": "доступный для посещения или входа",
+      "sense": "доступный для посещения",
+      "usage_context": "На территорию разрешено входить посетителям."
+    },
+    "finding": "exercise"
+  },
+  {
+    "word_id": 517,
+    "card": {
+      "kind": "other",
+      "lemma": "vorhanden",
+      "example": "Die nötigen Unterlagen sind vorhanden.",
+      "source_file": "agent",
+      "translation": "имеющийся, доступный; существующий",
+      "pronunciation": "форха́ндэн"
+    },
+    "exercise_type": "cloze",
+    "prompt": "Вставь пропущенное слово: Die nötigen Unterlagen sind _________.",
+    "hint": "имеющийся, доступный; существующий",
+    "answer": "Zugänglich",
+    "expected": {
+      "answer": "vorhanden",
+      "sentence": "Die nötigen Unterlagen sind vorhanden.",
+      "card_snapshot": {
+        "kind": "other",
+        "lemma": "vorhanden",
+        "example": "Die nötigen Unterlagen sind vorhanden.",
+        "source_file": "agent",
+        "translation": "имеющийся, доступный; существующий",
+        "pronunciation": "форха́ндэн"
+      }
+    },
+    "patch": {
+      "translation": "имеющийся в наличии; существующий",
+      "sense": "имеющийся в наличии",
+      "usage_context": "Нужные документы есть; речь не о разрешении доступа к ним."
+    },
+    "finding": "exercise"
+  },
+  {
+    "word_id": 519,
+    "card": {
+      "kind": "noun",
+      "lemma": "die Ballaststoffe",
+      "article": "die",
+      "example": "Ballaststoffe sind wichtig für die Verdauung.",
+      "singular": "Ballaststoff",
+      "plural_full": "die Ballaststoffe",
+      "source_file": "agent",
+      "translation": "клетчатка, пищевые волокна",
+      "pronunciation": "[ˈbalastˌʃtɔfə]"
+    },
+    "exercise_type": "flashcard_ru_de",
+    "prompt": "Скажи по-немецки: «клетчатка, пищевые волокна» (с артиклем)",
+    "hint": "",
+    "answer": "Die Ballaststoffe",
+    "expected": {
+      "kind": "noun",
+      "lemma": "die Ballaststoff",
+      "headword": "die Ballaststoff",
+      "card_snapshot": {
+        "kind": "noun",
+        "lemma": "die Ballaststoffe",
+        "article": "die",
+        "example": "Ballaststoffe sind wichtig für die Verdauung.",
+        "singular": "Ballaststoff",
+        "plural_full": "die Ballaststoffe",
+        "source_file": "agent",
+        "translation": "клетчатка, пищевые волокна",
+        "pronunciation": "[ˈbalastˌʃtɔfə]"
+      }
+    },
+    "patch": {
+      "article": "der",
+      "recall_number": "plural",
+      "sense": "пищевые волокна",
+      "usage_context": "Название компонентов растительной пищи, обычно во множественном числе."
+    },
+    "finding": "card"
+  },
+  {
+    "word_id": 526,
+    "card": {
+      "kind": "other",
+      "lemma": "grundsätzlich",
+      "example": "Grundsätzlich bin ich damit einverstanden.",
+      "source_file": "agent",
+      "translation": "в принципе; в основном; принципиальный",
+      "pronunciation": "[ˈɡʁʊntzɛt͡slɪç]"
+    },
+    "exercise_type": "flashcard_ru_de",
+    "prompt": "Скажи по-немецки: «в принципе; в основном; принципиальный»",
+    "hint": "",
+    "answer": "Hauptsächlich",
+    "expected": {
+      "kind": "other",
+      "lemma": "grundsätzlich",
+      "headword": "grundsätzlich",
+      "card_snapshot": {
+        "kind": "other",
+        "lemma": "grundsätzlich",
+        "example": "Grundsätzlich bin ich damit einverstanden.",
+        "source_file": "agent",
+        "translation": "в принципе; в основном; принципиальный",
+        "pronunciation": "[ˈɡʁʊntzɛt͡slɪç]"
+      }
+    },
+    "patch": {
+      "translation": "в принципе; в общем и целом",
+      "sense": "в принципе",
+      "usage_context": "Вы в целом согласны с идеей, хотя детали ещё можно обсудить."
+    },
+    "finding": "exercise"
+  },
+  {
+    "word_id": 548,
+    "card": {
+      "kind": "phrase",
+      "lemma": "eine feste Beziehung",
+      "example": "Sie möchte eine feste Beziehung.",
+      "phrase_type": "collocation",
+      "source_file": "tutor-correction",
+      "translation": "серьёзные, стабильные отношения",
+      "pronunciation": "[ˈfɛstə bəˈtsiːʊŋ]"
+    },
+    "exercise_type": "phrase_cloze",
+    "prompt": "Вставь изучаемую фразу: Sie möchte ____________________.\nЗначение: серьёзные, стабильные отношения",
+    "hint": "",
+    "answer": "Die feste Beziehungen stellen",
+    "expected": {
+      "answer": "eine feste Beziehung",
+      "phrase": "eine feste Beziehung",
+      "example": "Sie möchte eine feste Beziehung.",
+      "accepted": [
+        "eine feste Beziehung"
+      ],
+      "phrase_type": "collocation",
+      "card_snapshot": {
+        "kind": "phrase",
+        "lemma": "eine feste Beziehung",
+        "example": "Sie möchte eine feste Beziehung.",
+        "phrase_type": "collocation",
+        "source_file": "tutor-correction",
+        "translation": "серьёзные, стабильные отношения",
+        "pronunciation": "[ˈfɛstə bəˈtsiːʊŋ]"
+      }
+    },
+    "patch": {
+      "sense": "серьёзные, стабильные романтические отношения",
+      "usage_context": "Человек хочет длительных отношений, а не мимолётного романа."
+    },
+    "finding": "grading"
+  },
+  {
+    "word_id": 567,
+    "card": {
+      "kind": "other",
+      "lemma": "vermutlich",
+      "example": "Vermutlich kommt er später.",
+      "source_file": "agent",
+      "translation": "вероятно; предположительно",
+      "pronunciation": "ферму́тлих"
+    },
+    "exercise_type": "flashcard_ru_de",
+    "prompt": "Скажи по-немецки: «вероятно; предположительно»",
+    "hint": "",
+    "answer": "Voraussichtlich",
+    "expected": {
+      "kind": "other",
+      "lemma": "vermutlich",
+      "headword": "vermutlich",
+      "card_snapshot": {
+        "kind": "other",
+        "lemma": "vermutlich",
+        "example": "Vermutlich kommt er später.",
+        "source_file": "agent",
+        "translation": "вероятно; предположительно",
+        "pronunciation": "ферму́тлих"
+      }
+    },
+    "patch": {
+      "sense": "вероятно, предположительно",
+      "usage_context": "Вы высказываете предположение, а не уверенное утверждение."
+    },
+    "finding": "exercise"
+  },
+  {
+    "word_id": 568,
+    "card": {
+      "kind": "verb",
+      "lemma": "gelangen",
+      "example": "Wie gelangt man zum Bahnhof?",
+      "conjugation": {
+        "perfekt": [
+          "ich bin gelangt",
+          "du bist gelangt",
+          "er/sie/es ist gelangt",
+          "wir sind gelangt",
+          "ihr seid gelangt",
+          "sie/Sie sind gelangt"
+        ],
+        "praesens": [
+          "ich gelange",
+          "du gelangst",
+          "er/sie/es gelangt",
+          "wir gelangen",
+          "ihr gelangt",
+          "sie/Sie gelangen"
+        ],
+        "praeteritum": [
+          "ich gelangte",
+          "du gelangtest",
+          "er/sie/es gelangte",
+          "wir gelangten",
+          "ihr gelangtet",
+          "sie/Sie gelangten"
+        ]
+      },
+      "source_file": "agent",
+      "translation": "достигать; попадать; добираться",
+      "pronunciation": "гэла́нгэн"
+    },
+    "exercise_type": "flashcard_ru_de",
+    "prompt": "Скажи по-немецки: «достигать; попадать; добираться»",
+    "hint": "",
+    "answer": "Erreichen",
+    "expected": {
+      "kind": "verb",
+      "lemma": "gelangen",
+      "headword": "gelangen",
+      "reflexive": false,
+      "card_snapshot": {
+        "kind": "verb",
+        "lemma": "gelangen",
+        "example": "Wie gelangt man zum Bahnhof?",
+        "conjugation": {
+          "perfekt": [
+            "ich bin gelangt",
+            "du bist gelangt",
+            "er/sie/es ist gelangt",
+            "wir sind gelangt",
+            "ihr seid gelangt",
+            "sie/Sie sind gelangt"
+          ],
+          "praesens": [
+            "ich gelange",
+            "du gelangst",
+            "er/sie/es gelangt",
+            "wir gelangen",
+            "ihr gelangt",
+            "sie/Sie gelangen"
+          ],
+          "praeteritum": [
+            "ich gelangte",
+            "du gelangtest",
+            "er/sie/es gelangte",
+            "wir gelangten",
+            "ihr gelangtet",
+            "sie/Sie gelangten"
+          ]
+        },
+        "source_file": "agent",
+        "translation": "достигать; попадать; добираться",
+        "pronunciation": "гэла́нгэн"
+      }
+    },
+    "patch": {
+      "translation": "попадать; добираться до места",
+      "sense": "добираться до места",
+      "usage_context": "Нужно узнать, как попасть на вокзал.",
+      "government": "gelangen + направление: zu + Dat / in + Akk"
+    },
+    "finding": "exercise"
+  },
+  {
+    "word_id": 572,
+    "card": {
+      "kind": "phrase",
+      "lemma": "ich bin der Überzeugung, dass …",
+      "example": "Ich bin der Überzeugung, dass er recht hat.",
+      "phrase_type": "frame",
+      "source_file": "agent",
+      "translation": "я убеждён(а), что …",
+      "pronunciation": "ɪç bɪn deːɐ̯ ˌyːbɐˈtsaʊ̯ɡʊŋ das"
+    },
+    "exercise_type": "flashcard_ru_de",
+    "prompt": "Скажи по-немецки: «я убеждён(а), что …» (целиком фразой)",
+    "hint": "",
+    "answer": "Ich bin davon überzeugt",
+    "expected": {
+      "kind": "phrase",
+      "lemma": "ich bin der Überzeugung, dass …",
+      "headword": "ich bin der Überzeugung, dass …",
+      "phrase_type": "frame",
+      "card_snapshot": {
+        "kind": "phrase",
+        "lemma": "ich bin der Überzeugung, dass …",
+        "example": "Ich bin der Überzeugung, dass er recht hat.",
+        "phrase_type": "frame",
+        "source_file": "agent",
+        "translation": "я убеждён(а), что …",
+        "pronunciation": "ɪç bɪn deːɐ̯ ˌyːbɐˈtsaʊ̯ɡʊŋ das"
+      }
+    },
+    "patch": {
+      "sense": "я убеждён(а), что …",
+      "usage_context": "Вы высказываете убеждение и начинаете придаточную часть со значением «что».",
+      "government": "dass + придаточное предложение; личная форма глагола в конце"
+    },
+    "finding": "grading"
+  },
+  {
+    "word_id": 574,
+    "card": {
+      "kind": "other",
+      "lemma": "mager",
+      "example": "Das Fleisch ist mager.",
+      "source_file": "agent",
+      "translation": "худой; постный",
+      "pronunciation": "ˈmaːɡɐ"
+    },
+    "exercise_type": "flashcard_ru_de",
+    "prompt": "Скажи по-немецки: «худой; постный»",
+    "hint": "",
+    "answer": "Eng",
+    "expected": {
+      "kind": "other",
+      "lemma": "mager",
+      "headword": "mager",
+      "card_snapshot": {
+        "kind": "other",
+        "lemma": "mager",
+        "example": "Das Fleisch ist mager.",
+        "source_file": "agent",
+        "translation": "худой; постный",
+        "pronunciation": "ˈmaːɡɐ"
+      }
+    },
+    "patch": {
+      "translation": "нежирный; постный (о мясе)",
+      "sense": "нежирный (о мясе)",
+      "usage_context": "В мясе мало жира; речь не о ширине или размере."
+    },
+    "finding": "grading"
+  }
+]

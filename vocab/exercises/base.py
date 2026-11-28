@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from ..models import Noun, PERSONS, TENSES, VerbPrep, Word
+from ..models import Noun, PERSONS, TENSES, VerbPrep, Word, conjugated_form, normalize_preposition
 
 
 @dataclass(frozen=True)
@@ -58,12 +58,7 @@ def short_verb_tense_strip(
         if not isinstance(cells, list) or len(cells) != len(PERSONS):
             return None
         cell = str(cells[person_idx]).strip()
-        prefix = person + " "
-        form = (
-            cell[len(prefix) :].strip()
-            if cell.casefold().startswith(prefix.casefold())
-            else cell
-        )
+        form = conjugated_form(cell, person_idx)
         if not form:
             return None
         forms.append({"tense": TENSE_LABELS[tense], "form": form})
@@ -117,7 +112,7 @@ def reflexive_verb_variants(value: str) -> list[str]:
 
 def display_rection(preposition: str, case: str) -> str:
     """Format verb government compactly, for example ``an Akk``."""
-    prep = preposition.strip().rstrip("+").strip()
+    prep = normalize_preposition(preposition)
     return " ".join(part for part in (prep, display_case(case)) if part)
 
 
@@ -135,10 +130,10 @@ def verb_prep_answer_variants(
     verb: str, preposition: str, case: str, *, include_verb: bool
 ) -> list[str]:
     """Build accepted compact/full-case and optional-plus rection spellings."""
-    prep = preposition.strip().rstrip("+").strip()
+    prep = normalize_preposition(preposition)
     variants: list[str] = []
     for case_form in case_variants(case):
-        rections = (f"{prep} {case_form}", f"{prep} + {case_form}")
+        rections = (f"{prep} {case_form}", f"{prep} + {case_form}") if prep else (case_form, f"без предлога {case_form}")
         if include_verb:
             variants.extend(
                 f"{verb_form} {rection}"
@@ -147,12 +142,18 @@ def verb_prep_answer_variants(
             )
         else:
             variants.extend(rections)
+    if include_verb and not prep:
+        objects = {"Akk": ("jemanden", "etwas"), "Dat": ("jemandem",)}.get(display_case(case), ())
+        for obj in objects:
+            variants.extend((f"{obj} {verb}", f"{verb} {obj}"))
     return list(dict.fromkeys(variants))
 
 
 def display_card_lemma(card: dict[str, Any], fallback: str) -> str:
     """Return a learner-visible lemma from structured card fields."""
     if card.get("kind") == "noun":
+        if card.get("recall_number") == "plural":
+            return str(card["plural_full"])
         return display_noun_lemma(
             str(card.get("article") or ""),
             str(card.get("singular") or ""),
@@ -165,18 +166,20 @@ def display_card_lemma(card: dict[str, Any], fallback: str) -> str:
             str(card.get("case") or ""),
             fallback,
         )
-    return fallback
+    return str(card.get("recall_form") or fallback)
 
 
 def display_lemma(word: Word) -> str:
     """Return the learner-visible full or compact dictionary form."""
     if isinstance(word, Noun):
+        if word.recall_number == "plural":
+            return word.plural_full
         return display_noun_lemma(word.article, word.singular, word.lemma)
     if isinstance(word, VerbPrep):
         return display_verb_prep_lemma(
             word.verb, word.preposition, word.case, word.lemma
         )
-    return word.lemma
+    return word.recall_form or word.lemma
 
 
 def normalize(text: str) -> str:

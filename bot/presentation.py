@@ -70,7 +70,7 @@ def verdict_text(verdict: dict[str, Any]) -> str:
     if reason == "skipped":
         mark = "Пропущено без оценки"
     elif reason == "invalid_task":
-        mark = "Задание не оценивается"
+        mark = "Не удалось уверенно оценить ответ"
     elif partial:
         mark = "🟡 Почти правильно"
     elif verdict["correct"]:
@@ -83,7 +83,7 @@ def verdict_text(verdict: dict[str, Any]) -> str:
     ).strip()
     blocks = [f"<b>{mark}</b>"]
     if reason == "invalid_task":
-        answer_block = escape(answer)
+        answer_block = "Твой ответ: " + escape(answer)
     elif reason == "skipped" or not answer:
         answer_block = f"<b>{escape(expected)}</b>"
     elif partial or not verdict["correct"]:
@@ -107,8 +107,14 @@ def verdict_text(verdict: dict[str, Any]) -> str:
     explanation = str(
         verdict.get("note") or verdict.get("context_explanation") or ""
     ).strip()
-    if explanation:
+    if reason == "invalid_task":
+        blocks.append("Пропустим это задание без штрафа. Прогресс не изменился.\n" + ("Можно посмотреть объяснение." if verdict.get("session_complete") else "Можно посмотреть объяснение или нажать «Дальше»."))
+    elif explanation:
         blocks.append(escape(explanation))
+    if reason == "alternative" and verdict.get("decision") == "accepted":
+        blocks.append("Ответ засчитан, задание завершено. Повторение изучаемого слова остаётся на прежнем сроке.")
+    if verdict.get("government"):
+        blocks.append("Управление: " + escape(str(verdict["government"])))
     tense_strip = verdict.get("tense_strip")
     if isinstance(tense_strip, dict):
         person = str(tense_strip.get("person") or "").strip()
@@ -281,3 +287,11 @@ def learning_guide_text() -> str:
 
 Важно
 Интервалы — ориентиры, а не обязательные сроки. Точный ответ ускоряет рост интервала, почти правильный — засчитывается, но замедляет его, неверный — сбрасывает текущую серию и назначает повтор через 10 минут. Быстрая тренировка обновляет график только для новых слов и тех, чей срок повторения уже наступил."""
+
+
+def tutor_text(text: str) -> str:
+    """Render common tutor emphasis as safe Telegram HTML, not literal Markdown."""
+    escaped = escape(text)
+    escaped = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", escaped, flags=re.DOTALL)
+    escaped = re.sub(r"`([^`\n]+)`", r"<code>\1</code>", escaped)
+    return escaped

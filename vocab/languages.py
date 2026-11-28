@@ -6,7 +6,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-from .models import PHRASE_TYPES, TENSES, Noun, Phrase, Verb, VerbPrep, Word
+from .models import PHRASE_TYPES, TENSES, Noun, Phrase, Verb, VerbPrep, Word, conjugated_form
 
 
 class CardValidationError(ValueError):
@@ -108,6 +108,8 @@ def validate_word(word: Word, language: str, *, strict_agent: bool = False) -> l
             cells = word.conjugation.get(tense, [])
             if len(cells) != 6 or any(not normalize_spaces(cell) for cell in cells):
                 raise CardValidationError(f"German verb requires six non-empty {tense} forms")
+            if strict_agent and any(not conjugated_form(cell, i) for i, cell in enumerate(cells)):
+                raise CardValidationError("German verb cells require a matching subject and verb form")
     if language == "de" and isinstance(word, Noun):
         if word.article.lower() not in {"der", "die", "das"}:
             raise CardValidationError("German noun requires der/die/das")
@@ -115,9 +117,17 @@ def validate_word(word: Word, language: str, *, strict_agent: bool = False) -> l
             raise CardValidationError("German noun singular is required")
         if strict_agent and not normalize_spaces(word.plural_full):
             raise CardValidationError("German noun plural is required")
+        if strict_agent:
+            canonical = f"{word.article.lower()} {word.singular}"
+            if word.recall_number == "plural":
+                canonical = word.plural_full
+            if normalize_spaces(word.lemma) != normalize_spaces(canonical):
+                raise CardValidationError("noun lemma must match its recall number and structured fields")
+            if not word.plural_full.startswith("die "):
+                raise CardValidationError("German plural requires die and the complete noun")
     if language == "de" and isinstance(word, VerbPrep):
-        if not all(normalize_spaces(v) for v in (word.verb, word.preposition, word.case)):
-            raise CardValidationError("German verb-preposition card requires verb, preposition, and case")
+        if not all(normalize_spaces(v) for v in (word.verb, word.case)):
+            raise CardValidationError("German government card requires verb and case")
     if isinstance(word, Phrase):
         if word.phrase_type not in PHRASE_TYPES:
             raise CardValidationError(

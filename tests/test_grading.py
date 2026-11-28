@@ -439,7 +439,9 @@ class GraderAdapterTests(unittest.IsolatedAsyncioTestCase):
                 )
             self.assertEqual(usage["kind"], "answer_grader")
             self.assertEqual(usage["status"], "reconciled")
-            self.assertEqual(float(usage["actual_usd"]), 0.00014)
+            self.assertEqual(float(usage["actual_usd"]), 0.00028)
+            self.assertEqual(len(calls), 2)
+            self.assertNotIn("tracked_expression_for_progress_only", json.loads(calls[1][0][1]))
 
 
 if __name__ == "__main__":

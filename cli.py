@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from vocab import db, jobs, reminders, scheduler, statistics, storage, words
+from vocab import db, issues, jobs, reminders, scheduler, statistics, storage, words
 
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("WORDS_DATA", ROOT / "data"))
@@ -237,7 +237,7 @@ async def run(args: argparse.Namespace) -> int:
             user = await require_user(database, args.user)
             deck = await resolve_deck(database, user["id"], args.deck)
             result = {
-                "issues": await words.list_word_issues(
+                "issues": await issues.list_open(
                     database,
                     user["id"],
                     deck_id=deck["id"] if deck else None,

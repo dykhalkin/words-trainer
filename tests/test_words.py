@@ -162,7 +162,7 @@ class WordLifecycleTests(unittest.IsolatedAsyncioTestCase):
             task_type="phrase_context",
         )
         self.assertEqual(context_task["type"], "phrase_context")
-        self.assertIn("короткую реплику", context_task["prompt"])
+        self.assertIn("полное предложение", context_task["prompt"])
 
         with self.assertRaisesRegex(ValueError, "ellipsis"):
             words.validate_card(

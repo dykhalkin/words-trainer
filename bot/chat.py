@@ -7,9 +7,10 @@ import logging
 from typing import Any
 
 from aiogram import F, Router
+from aiogram.filters import Command
 from aiogram.types import CallbackQuery, Message
 
-from vocab import db, llm, reminders, scheduler, words
+from vocab import db, llm, reminders, scheduler, words, issues
 
 from .agent import TutorService
 from .context import ContextExerciseService
@@ -17,6 +18,7 @@ from .drill import finish_answer, send_task
 from .grader import TutorGraderService
 from .keyboards import ExplainCallback, PendingCallback, pending_keyboard
 from .reminders import handle_pending_text
+from .presentation import telegram_text_chunks, tutor_text
 
 logger = logging.getLogger(__name__)
 router = Router(name="chat")
@@ -29,6 +31,13 @@ def proposal_text(row: dict[str, Any]) -> str:
     for card in cards:
         prefix = "Фраза: " if card.get("kind") == "phrase" else ""
         lines.append(f"• {prefix}{card['lemma']} — {card['translation']}")
+        if card.get("usage_context"):
+            lines.append(f"  Ситуация: {card['usage_context']}")
+        if card.get("government"):
+            lines.append(f"  Управление: {card['government']}")
+    for check in row.get("validation") or []:
+        for warning in check.get("warnings", []):
+            lines.append(f"⚠ {check['lemma']}: {warning}")
     lines.append("\nДобавить эти карточки?")
     return "\n".join(lines)
 
@@ -54,7 +63,8 @@ async def send_tutor_reply(
         logger.exception("tutor call failed")
         await message.answer("Преподаватель временно недоступен. Тренировки продолжают работать.")
         return
-    await message.answer(reply.text)
+    for chunk in telegram_text_chunks(reply.text):
+        await message.answer(tutor_text(chunk), parse_mode="HTML")
     for proposal in reply.proposals:
         row = await words.get_pending(database, learner["id"], proposal["pending_id"])
         if row:
@@ -85,6 +95,11 @@ async def handle_card_feedback(
     pending = await reminders.get_pending_action(database, learner["id"])
     if not pending or pending["kind"] != "card_feedback":
         return False
+    payload = pending.get("payload", {})
+    prompt_id = payload.get("prompt_message_id")
+    if prompt_id and getattr(getattr(message, "reply_to_message", None), "message_id", None) != prompt_id:
+        await message.answer("Комментарий не сохранён: ответьте на сообщение с просьбой описать проблему. /cancel — продолжить без комментария.")
+        return True
     feedback = (message.text or "").strip()
     if len(feedback) < 3:
         await message.answer("Опишите, что именно неверно в карточке, чуть подробнее.")
@@ -93,20 +108,17 @@ async def handle_card_feedback(
         await message.answer("Комментарий слишком длинный. Сократите его до 2000 символов.")
         return True
     task_id = str(pending["payload"]["task_id"])
-    flagged = await words.save_card_feedback(
-        database,
-        learner["id"],
-        task_id,
-        reason=feedback,
-    )
+    if payload.get("issue_id"):
+        flagged = await issues.add_note(database, learner["id"], payload["issue_id"], feedback)
+    else:
+        flagged = await words.save_card_feedback(database, learner["id"], task_id, reason=feedback)
     if not flagged:
         await reminders.clear_pending_action(database, learner["id"])
         await message.answer("Пометка уже обработана или контекст упражнения недоступен.")
         return True
     await reminders.clear_pending_action(database, learner["id"])
     await message.answer(
-        "Комментарий сохранён. Карточка остаётся вне тренировок до отдельного "
-        "разбора и исправления. Список пометок — /issues."
+        "Комментарий сохранён до отдельного разбора. Список пометок — /issues."
     )
     await _resume_training_if_needed(message, database, learner, context_generator)
     return True
@@ -190,3 +202,14 @@ async def resolve_pending(
     except LookupError:
         text = "Предложение уже обработано."
     await callback.message.edit_text(text, reply_markup=None)
+
+
+@router.message(Command("cancel"))
+async def cancel_card_feedback(message: Message, database: db.Database, learner: dict[str, Any], context_generator: ContextExerciseService) -> None:
+    pending = await reminders.get_pending_action(database, learner["id"])
+    if pending and pending["kind"] == "card_feedback":
+        await reminders.clear_pending_action(database, learner["id"])
+        await message.answer("Ввод комментария отменён. Сама пометка сохранена в /issues.")
+        await _resume_training_if_needed(message, database, learner, context_generator)
+    else:
+        await message.answer("Нет ожидающего комментария.")

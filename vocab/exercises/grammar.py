@@ -9,7 +9,7 @@ from psycopg import AsyncConnection
 
 from .. import db
 from ..languages import ExerciseContext
-from ..models import PERSONS, Noun, Verb, VerbPrep, Word
+from ..models import PERSONS, Noun, Verb, VerbPrep, Word, normalize_preposition
 from .base import (
     CheckResult,
     GeneratedExercise,
@@ -48,6 +48,8 @@ async def generate(
 
 
 def _noun_task(word: Noun, rng: random.Random):
+    if word.recall_number == "plural":
+        return None  # Singular article drills do not assess a plural recall target.
     visible_word = display_lemma(word)
     singular = visible_word.split(" ", 1)[1]
     subtypes = ["article"] + (["plural"] if word.plural_full else [])
@@ -84,10 +86,12 @@ def _verb_task(word: Verb, rng: random.Random):
     tense = rng.choice(list(word.conjugation))
     person_idx = rng.randrange(len(PERSONS))
     form = word.form(tense, person_idx)
+    if not form:
+        return None
     full_cell = word.conjugation[tense][person_idx]
     payload = {
         "prompt": (
-            f"«{word.lemma}» ({word.translation}): "
+            f"«{display_lemma(word)}» ({word.sense or word.translation}): "
             f"{TENSE_NAMES.get(tense, tense)}, {PERSONS[person_idx]} — ?"
         ),
     }
@@ -119,7 +123,7 @@ async def _prep_task(
     options = rng.sample(sorted(pool), k=min(3, len(pool))) + [answer]
     rng.shuffle(options)
     payload = {
-        "prompt": f"«{word.verb}» ({word.translation}): какой предлог и падеж?",
+        "prompt": f"«{word.verb}» ({word.translation}): " + ("какой предлог и падеж?" if normalize_preposition(word.preposition) else "какой падеж дополнения? Предлог не нужен."),
         "options": options,
     }
     expected = {

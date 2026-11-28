@@ -14,7 +14,7 @@ from typing import Any
 from psycopg import AsyncConnection
 
 from ..languages import ExerciseContext, language_spec
-from ..models import Noun, Phrase, Verb, VerbPrep, Word
+from ..models import Noun, Phrase, Verb, VerbPrep, Word, normalize_preposition
 from .base import (
     CheckResult,
     GeneratedExercise,
@@ -66,12 +66,18 @@ class RuDe:
             "verb_prep": " (с предлогом и падежом)",
             "phrase": " (целиком фразой)",
         }
+        if isinstance(word, VerbPrep) and not normalize_preposition(word.preposition):
+            hints["verb_prep"] = " (с дополнением в нужном падеже, без предлога)"
         payload = {
             "prompt": (
                 f"Скажи {language_spec(context.language).prompt_name_ru}: "
-                f"«{word.translation}»{hints.get(word.kind, '')}"
+                f"«{word.sense or word.translation}»{hints.get(word.kind, '')}"
             )
         }
+        if word.usage_context:
+            payload["prompt"] += f"\nСитуация: {word.usage_context}"
+        if isinstance(word, Noun) and word.recall_number == "plural":
+            payload["prompt"] += " (множественное число)"
         expected = {
             "lemma": visible_word,
             "kind": word.kind,
@@ -100,7 +106,7 @@ class RuDe:
         ):
             accepted = reflexive_verb_variants(lemma)
         elif expected.get("kind") == "verb_prep":
-            if expected.get("preposition") and expected.get("case"):
+            if expected.get("preposition") is not None and expected.get("case"):
                 accepted += verb_prep_answer_variants(
                     str(expected.get("verb") or expected.get("headword") or ""),
                     str(expected["preposition"]),

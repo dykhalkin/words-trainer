@@ -21,7 +21,7 @@ from .languages import (
     normalize_spaces,
     validate_word,
 )
-from .models import PHRASE_TYPES, Noun, Phrase, Verb, VerbPrep, Word
+from .models import PHRASE_TYPES, Noun, Phrase, Verb, VerbPrep, Word, conjugated_form, normalize_preposition
 
 ARCHIVE_DECK_NAME = "Archive"
 RESERVED_DECK_NAMES = {normalize_deck_name(ARCHIVE_DECK_NAME)}
@@ -41,6 +41,11 @@ class WordCard(BaseModel):
     translation: str = Field(min_length=1)
     example: str = Field(min_length=1)
     pronunciation: str = Field(min_length=1)
+    recall_form: str = ""
+    sense: str = ""
+    usage_context: str = ""
+    government: str = ""
+    recall_number: Literal["singular", "plural"] = "singular"
     article: str | None = None
     singular: str | None = None
     plural_full: str | None = None
@@ -56,7 +61,7 @@ class WordCard(BaseModel):
             raise ValueError("noun requires article, singular, and plural_full")
         if self.kind == "verb" and not self.conjugation:
             raise ValueError("verb requires conjugation")
-        if self.kind == "verb_prep" and not all((self.verb, self.preposition, self.case)):
+        if self.kind == "verb_prep" and (not all((self.verb, self.case)) or self.preposition is None):
             raise ValueError("verb_prep requires verb, preposition, and case")
         if self.kind == "phrase" and self.phrase_type not in PHRASE_TYPES:
             raise ValueError("phrase requires fixed, collocation, or frame phrase_type")
@@ -70,21 +75,29 @@ class WordCard(BaseModel):
             example=normalize_spaces(self.example),
             pronunciation=normalize_spaces(self.pronunciation),
             source_file=source_file,
+            recall_form=normalize_spaces(self.recall_form),
+            sense=normalize_spaces(self.sense),
+            usage_context=normalize_spaces(self.usage_context),
+            government=normalize_spaces(self.government),
         )
         if self.kind == "noun":
             return Noun(
                 **common,
+                recall_number=self.recall_number,
                 article=normalize_spaces(self.article or "").lower(),
                 singular=normalize_spaces(self.singular or ""),
                 plural_full=normalize_spaces(self.plural_full or ""),
             )
         if self.kind == "verb":
-            return Verb(**common, conjugation=self.conjugation or {})
+            return Verb(**common, conjugation=self.conjugation or {}, forms={
+                tense: [conjugated_form(cell, i) for i, cell in enumerate(cells)]
+                for tense, cells in (self.conjugation or {}).items()
+            })
         if self.kind == "verb_prep":
             return VerbPrep(
                 **common,
                 verb=normalize_spaces(self.verb or ""),
-                preposition=normalize_spaces(self.preposition or ""),
+                preposition=normalize_preposition(self.preposition or ""),
                 case=normalize_spaces(self.case or ""),
             )
         if self.kind == "phrase":
@@ -301,6 +314,8 @@ async def _insert_or_reuse_word(
     deck_id: int,
     word: Word,
     move_existing: bool = False,
+    provenance: dict | None = None,
+    validation: Any = None,
 ) -> tuple[dict[str, Any], bool]:
     language = normalize_language_code(language)
     validate_word(word, language, strict_agent=False)
@@ -331,7 +346,11 @@ async def _insert_or_reuse_word(
             Jsonb(db.word_to_card(word)),
         ),
     )
-    return await result.fetchone(), False
+    row = await result.fetchone()
+    await conn.execute("""INSERT INTO card_versions(word_id,user_id,after_card,provenance,validation)
+        VALUES (%s,%s,%s,%s,%s)""", (row["id"],user_id,Jsonb(row["card"]),
+        Jsonb(provenance or {"source":"import_or_manager", "source_file":word.source_file}),Jsonb(validation or [])))
+    return row, False
 
 
 async def add_word(
@@ -489,6 +508,12 @@ async def flag_word(
                 (reason, row["id"]),
             )
             updated = await result.fetchone()
+            await conn.execute("""INSERT INTO issue_reports(user_id,word_id,task_id,category,reason,card_snapshot,task_snapshot)
+                VALUES (%s,%s,%s,'card',%s,%s,(SELECT to_jsonb(t) FROM tasks t WHERE id=%s))
+                ON CONFLICT (user_id,task_id) WHERE status='open' AND task_id IS NOT NULL
+                DO UPDATE SET reason=EXCLUDED.reason""", (user_id,updated["id"],updated.get("needs_fix_task_id"),reason or "",
+                Jsonb(updated["card"]),updated.get("needs_fix_task_id")))
+
             await conn.execute(
                 """UPDATE tasks SET status = 'voided', voided_at = now()
                    WHERE user_id = %s AND word_id = %s AND status = 'open'""",
@@ -558,6 +583,12 @@ async def replace_word_card(
                           updated_at = now() WHERE word_id = %s""",
                 (word_id,),
             )
+            await conn.execute("""INSERT INTO card_versions(word_id,user_id,before_card,after_card,provenance,validation)
+                VALUES (%s,%s,%s,%s,%s,%s)""", (word_id,user_id,Jsonb(row["card"]),Jsonb(updated["card"]),
+                Jsonb({"source":"manager", "feedback":row.get("needs_fix_reason"), "task_id":row.get("needs_fix_task_id")}),Jsonb(warnings)))
+            await conn.execute("""UPDATE issue_reports SET status='resolved',resolved_at=now(),
+                resolution='Карточка заменена менеджером; прежняя версия сохранена.'
+                WHERE word_id=%s AND user_id=%s AND status='open' AND category IN ('card','unclear')""", (word_id,user_id))
             updated["warnings"] = warnings
             return updated
 
@@ -612,6 +643,12 @@ async def flag_answered_task_word(
                 (reason, task_id, task["word_id"], user_id),
             )
             updated = await result.fetchone()
+            await conn.execute("""INSERT INTO issue_reports(user_id,word_id,task_id,category,reason,card_snapshot,task_snapshot)
+                VALUES (%s,%s,%s,'card',%s,%s,(SELECT to_jsonb(t) FROM tasks t WHERE id=%s))
+                ON CONFLICT (user_id,task_id) WHERE status='open' AND task_id IS NOT NULL
+                DO UPDATE SET reason=EXCLUDED.reason""", (user_id,updated["id"],updated.get("needs_fix_task_id"),reason or "",
+                Jsonb(updated["card"]),updated.get("needs_fix_task_id")))
+
             await conn.execute(
                 """UPDATE tasks SET status = 'voided', voided_at = now()
                    WHERE user_id = %s AND word_id = %s AND status = 'open'""",
@@ -644,7 +681,10 @@ async def save_card_feedback(
                  AND needs_fix_task_id = %s RETURNING *""",
             (reason, user_id, task_id),
         )
-        return await result.fetchone()
+        row = await result.fetchone()
+        if row:
+            await conn.execute("UPDATE issue_reports SET reason=%s WHERE user_id=%s AND task_id=%s AND status='open'", (reason,user_id,task_id))
+        return row
 
 
 async def _task_word_for_disposition(
@@ -706,6 +746,11 @@ async def flag_task_word(
                 (reason or "reported during exercise", task_id, word["id"]),
             )
             updated = await result.fetchone()
+            await conn.execute("""INSERT INTO issue_reports(user_id,word_id,task_id,category,reason,card_snapshot,task_snapshot)
+                VALUES (%s,%s,%s,'card',%s,%s,(SELECT to_jsonb(t) FROM tasks t WHERE id=%s))
+                ON CONFLICT (user_id,task_id) WHERE status='open' AND task_id IS NOT NULL
+                DO UPDATE SET reason=EXCLUDED.reason""", (user_id,updated["id"],task_id,reason or "reported during exercise",Jsonb(updated["card"]),task_id))
+
             await conn.execute(
                 """UPDATE tasks SET status = 'voided', voided_at = now()
                    WHERE id = %s""",
@@ -725,6 +770,7 @@ async def stage_cards(
     user_id: int,
     deck_id: int,
     cards: list[dict[str, Any] | WordCard],
+    provenance: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     pending_id = uuid.uuid4().hex
     async with database.connection() as conn:
@@ -736,21 +782,33 @@ async def stage_cards(
         )
         if not deck:
             raise ValueError("target deck must be an existing learner-owned active deck")
-        validated = [validate_card(deck["language"], card)[0] for card in cards]
+        from .quality import preflight
+        results = [validate_card(deck["language"], card) for card in cards]
+        validated = [card for card, _ in results]
+        if provenance and provenance.get("source") == "tutor":
+            if any(not card.sense.strip() or not card.usage_context.strip() for card in validated):
+                raise ValueError("new tutor cards require one precise sense and a usage context")
+        validation = []
+        for card, warnings in results:
+            check = await preflight(card.to_word(), deck["language"])
+            validation.append({"lemma": card.lemma, "warnings": warnings + check["warnings"], "preflight": check})
         await conn.execute(
-            """INSERT INTO pending_cards(id, user_id, language, deck_id, cards)
-               VALUES (%s, %s, %s, %s, %s)""",
+            """INSERT INTO pending_cards(id, user_id, language, deck_id, cards, provenance, validation)
+               VALUES (%s, %s, %s, %s, %s, %s, %s)""",
             (
                 pending_id,
                 user_id,
                 deck["language"],
                 deck["id"],
                 Jsonb([card.model_dump(exclude_none=True) for card in validated]),
+                Jsonb(provenance or {"source": "manager"}),
+                Jsonb(validation),
             ),
         )
     return {
         "pending_id": pending_id,
         "cards": len(validated),
+        "validation": validation,
         "deck_id": deck["id"],
         "deck_name": deck["name"],
         "language": deck["language"],
@@ -795,6 +853,8 @@ async def commit_pending(
             word_ids: list[int] = []
             for raw in cards_raw:
                 card, _ = validate_card(pending["language"], raw)
+                from .quality import preflight
+                await preflight(card.to_word(), pending["language"])
                 row, collision = await _insert_or_reuse_word(
                     conn,
                     user_id=user_id,
@@ -802,6 +862,8 @@ async def commit_pending(
                     deck_id=pending["deck_id"],
                     word=card.to_word(),
                     move_existing=move_existing,
+                    provenance={**pending["provenance"], "pending_id":pending_id},
+                    validation=pending["validation"],
                 )
                 inserted += int(not collision)
                 collisions += int(collision)

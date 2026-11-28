@@ -83,7 +83,7 @@ class ImportExportTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(updated["updated"], 1)
         self.assertEqual(
-            await words.list_word_issues(self.database, self.owner["id"]), []
+            len(await words.list_word_issues(self.database, self.owner["id"])), 1
         )
         async with self.database.connection() as conn:
             row = await db.fetch_one(

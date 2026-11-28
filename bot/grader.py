@@ -10,6 +10,7 @@ from typing import Any, Awaitable, Callable
 from agents import Agent, RunConfig, Runner
 
 from vocab import db, grading, llm
+from vocab.exercises.base import normalize
 
 from .config import Settings
 
@@ -69,6 +70,10 @@ language. Otherwise set it null. Do not propose a pair just because a free reply
 For spelling errors and corrections of the same word, comparison_expression must be null.
 Do not invent a difference if the words are interchangeable here: say both fit and name any
 real difference in emphasis or register. Avoid universal claims from one example.
+Never accept an unrelated word merely to be generous: eng does not mean худой or постный.
+For phrase_context require a complete sentence; copying the displayed infinitive/frame is rejected.
+A sentence such as Sie möchte eine feste Beziehung is complete without adding an infinitive.
+If the visible prompt requests a plural noun, a valid plural must not be penalized for a hidden singular.
 Return only the required structured schema.
 """
 
@@ -100,13 +105,15 @@ class TutorGraderService:
         context: dict[str, Any],
         answer: str,
     ) -> grading.AnswerGrade:
+        if context.get("exercise_type") == "phrase_context" and normalize(answer) == normalize(context.get("word", "")):
+            return grading.AnswerGrade(decision="rejected", feedback_ru="Нужно полное предложение, а не копия фразы.", target_reproduced=True)
         if not self.available:
             raise RuntimeError("OpenAI is not configured")
         usage_id = await llm.reserve(
             database,
             learner["id"],
             "answer_grader",
-            Decimal(str(self.settings.llm_reservation_usd)),
+            Decimal(str(self.settings.llm_reservation_usd)) * 2,
         )
         api_started = False
         try:
@@ -130,16 +137,40 @@ class TutorGraderService:
                 grading.AnswerGrade, raise_if_incorrect_type=True
             )
             usage = result.context_wrapper.usage
+            input_tokens, output_tokens = usage.input_tokens, usage.output_tokens
+            if output.task_valid:
+                verifier = Agent(
+                    name="Visible answer verifier",
+                    instructions=GRADER_INSTRUCTIONS + "\nYou have no hidden reference. Judge only the visible exercise and answer. "
+                        "Do not infer an absent target. Mark target_reproduced=false; the caller handles that separately.",
+                    model=self.model, output_type=grading.AnswerGrade,
+                )
+                visible_input = grading.grader_input(context, answer)
+                visible_input.pop("tracked_expression_for_progress_only", None)
+                verified = await self.runner(verifier, json.dumps(visible_input, ensure_ascii=False),
+                    max_turns=1, run_config=RunConfig(tracing_disabled=True, trace_include_sensitive_data=False))
+                check = verified.final_output_as(grading.AnswerGrade, raise_if_incorrect_type=True)
+                input_tokens += verified.context_wrapper.usage.input_tokens
+                output_tokens += verified.context_wrapper.usage.output_tokens
+                if check.decision != output.decision or not check.task_valid:
+                    # Disagreement is not evidence against the learner. Defer without SRS penalty.
+                    output = output.model_copy(update={"task_valid":False,
+                        "feedback_ru":"Проверки ответа разошлись. Задание завершено без оценки; результат требует разбора.",
+                        "comparison_expression":None, "corrected_answer":None})
+            if output.decision == "partial" and output.corrected_answer and output.corrected_answer.strip() == answer.strip():
+                output = output.model_copy(update={"task_valid":False,
+                    "feedback_ru":"Проверка предложила ответ без изменений. Задание завершено без оценки.",
+                    "corrected_answer":None, "comparison_expression":None})
             input_price, output_price = self.settings.prices_for("grader")
             actual = (
-                Decimal(usage.input_tokens) * Decimal(str(input_price))
-                + Decimal(usage.output_tokens) * Decimal(str(output_price))
+                Decimal(input_tokens) * Decimal(str(input_price))
+                + Decimal(output_tokens) * Decimal(str(output_price))
             ) / Decimal(1_000_000)
             await llm.reconcile(
                 database,
                 usage_id,
-                input_tokens=usage.input_tokens,
-                output_tokens=usage.output_tokens,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
                 actual_usd=actual,
             )
             return output

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -36,6 +37,14 @@ collocation for a reusable lexical combination, or frame for a construction with
 Use a natural canonical phrase as lemma; a frame must mark its slot with an ellipsis, for example
 "it depends on …". Give its natural meaning rather than a word-for-word gloss, and include one
 short natural example that realizes the whole phrase or frame.
+Every new card must contain one precise sense and a short Russian usage_context that makes
+that sense clear without spelling out the German answer. Do not merge unrelated senses into
+a translation list. Include government separately for verbs and distinguish reflexive Dat/Akk.
+For nouns article and singular always describe the singular; use recall_number=plural and a
+plural lemma when the learning target is plural. Do not invent singular forms for plural-only nouns.
+Use exact person labels ich, du, er/sie/es, wir, ihr, sie/Sie in conjugation cells.
+Warnings from propose_words require review: correct factual or exercise defects before asking
+for confirmation. Confirmation is not a substitute for linguistic validation.
 """
 
 class AgentConjugation(BaseModel):
@@ -81,6 +90,11 @@ class AgentWordCard(BaseModel):
         ),
     )
     pronunciation: str = Field(min_length=1)
+    recall_form: str = Field(default="", description="Optional answer form without dictionary object placeholders; lemma remains the sense-specific dictionary identity.")
+    sense: str = Field(default="", description="One precise Russian sense, not a list of unrelated meanings.")
+    usage_context: str = Field(default="", description="Short Russian situation disambiguating the sense, without revealing the German answer.")
+    government: str = Field(default="", description="Argument structure, e.g. sich (Dat) + object (Akk); empty if irrelevant.")
+    recall_number: Literal["singular", "plural"] = "singular"
     article: str | None = Field(
         description="German noun only: der, die, or das; otherwise null."
     )
@@ -97,7 +111,7 @@ class AgentWordCard(BaseModel):
         description="kind=verb_prep only: infinitive; starts with 'sich' for a reflexive meaning."
     )
     preposition: str | None = Field(
-        description="kind=verb_prep only: required preposition without a plus sign."
+        description="kind=verb_prep only: required preposition, or empty string for direct government; never a dash."
     )
     case: str | None = Field(
         description="kind=verb_prep only: compact case abbreviation, normally Akk or Dat."
@@ -116,7 +130,7 @@ class AgentWordCard(BaseModel):
             raise ValueError("noun fields are required")
         if self.kind == "verb" and self.conjugation is None:
             raise ValueError("conjugation is required")
-        if self.kind == "verb_prep" and not all((self.verb, self.preposition, self.case)):
+        if self.kind == "verb_prep" and (not all((self.verb, self.case)) or self.preposition is None):
             raise ValueError("verb-preposition fields are required")
         if self.kind == "phrase" and self.phrase_type is None:
             raise ValueError("phrase_type is required")
@@ -134,6 +148,7 @@ class TutorContext:
     database: db.Database
     learner: dict[str, Any]
     proposed: list[dict[str, Any]] = field(default_factory=list)
+    provenance: dict[str, Any] = field(default_factory=dict)
 
 
 @function_tool
@@ -220,6 +235,7 @@ async def propose_words(
         user_id=ctx.context.learner["id"],
         deck_id=deck_id,
         cards=[card.database_card().model_dump(exclude_none=True) for card in cards],
+        provenance=ctx.context.provenance,
     )
     ctx.context.proposed.append(staged)
     return json.dumps(staged, ensure_ascii=False)
@@ -269,10 +285,15 @@ class TutorService:
             "tutor",
             Decimal(str(self.settings.llm_reservation_usd)),
         )
-        context = TutorContext(database=database, learner=learner)
+        context = TutorContext(database=database, learner=learner, provenance={
+            "source":"tutor", "model":self.settings.tutor_model,
+            "prompt_version":"card-quality-v1", "prompt_sha256":hashlib.sha256(INSTRUCTIONS.encode()).hexdigest(),
+            "source_request":text,
+        })
         api_started = False
         try:
             history = await llm.chat_history(database, learner["id"], limit=20)
+            context.provenance["source_context"] = history
             agent: Agent[TutorContext] = Agent(
                 name="German tutor",
                 instructions=INSTRUCTIONS,

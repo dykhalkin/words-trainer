@@ -314,9 +314,10 @@ class ExerciseTests(unittest.TestCase):
     def test_phrase_context_accepts_only_exact_local_variants_before_lm(self) -> None:
         expected = {
             "answer": "auf jeden Fall",
-            "accepted": ["auf jeden Fall", "Ich komme auf jeden Fall."],
+            "accepted": ["Ich komme auf jeden Fall."],
+            "example": "Ich komme auf jeden Fall.",
         }
-        self.assertTrue(phrase.Context.check(expected, "auf jeden Fall").correct)
+        self.assertFalse(phrase.Context.check(expected, "auf jeden Fall").correct)
         self.assertTrue(
             phrase.Context.check(expected, "Ich komme auf jeden Fall!").correct
         )

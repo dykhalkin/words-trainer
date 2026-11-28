@@ -10,6 +10,7 @@ Row kind is detected per line:
 from __future__ import annotations
 
 import csv
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -24,14 +25,14 @@ from .languages import (
     normalize_spaces,
     validate_word,
 )
-from .models import PHRASE_TYPES, TENSES, Noun, Phrase, Verb, VerbPrep, Word
+from .models import PHRASE_TYPES, TENSES, Noun, Phrase, Verb, VerbPrep, Word, conjugated_form
 from .words import RESERVED_DECK_NAMES, _find_deck, _insert_or_reuse_word
 
 NOUN_RE = re.compile(r"^(der|die|das)\s+(.+?)\s*(?:\((.+?)\))?$", re.IGNORECASE)
 PREP_RE = re.compile(r"^(.+?)\s+\+\s*(\w+)$")
 
 
-def parse_row(row: list[str], source_file: str) -> Word | None:
+def _parse_row(row: list[str], source_file: str) -> Word | None:
     row = [c.strip() for c in row]
     if not row or not row[0]:
         return None
@@ -110,7 +111,7 @@ def load_dir(data_dir: Path) -> list[Word]:
     return list(seen.values())
 
 
-def word_to_row(word: Word) -> list[str]:
+def _word_to_row(word: Word) -> list[str]:
     if isinstance(word, Verb):
         cells = [cell for tense in TENSES for cell in word.conjugation.get(tense, [])]
         return [word.lemma, word.translation, word.example, word.pronunciation, *cells]
@@ -232,11 +233,12 @@ async def import_csv(
                 if incoming_hash == live_hash:
                     summary["unchanged"] += 1
                     continue
+                await conn.execute("""INSERT INTO card_versions(word_id,user_id,before_card,after_card,provenance)
+                    VALUES (%s,%s,%s,%s,%s)""", (existing["id"],user_id,Jsonb(live_card),Jsonb(incoming_card),
+                    Jsonb({"source":"csv_import", "source_file":path.name})))
                 await conn.execute(
                     """UPDATE words
                        SET lemma = %s, lemma_key = %s, kind = %s, card = %s,
-                           card_status = 'active', needs_fix_at = NULL,
-                           needs_fix_reason = NULL, needs_fix_task_id = NULL,
                            modified_at = now()
                        WHERE id = %s""",
                     (word.lemma, key, word.kind, Jsonb(incoming_card), existing["id"]),
@@ -277,3 +279,39 @@ async def export_deck(
         writer = csv.writer(handle, delimiter=";")
         writer.writerows(word_to_row(word) for word in words)
     return {"deck_id": deck_id, "path": str(path), "rows": len(words)}
+
+
+def parse_row(row: list[str], source_file: str) -> Word | None:
+    metadata = {}
+    if row and row[-1].startswith("meta:"):
+        metadata = json.loads(row[-1][5:])
+        row = row[:-1]
+    word = _parse_row(row, source_file)
+    if word is not None:
+        for key in ("recall_form", "sense", "usage_context", "government"):
+            if key in metadata:
+                if not isinstance(metadata[key], str):
+                    raise ValueError(f"{key} must be text")
+                setattr(word, key, metadata[key])
+        if isinstance(word, Noun) and metadata.get("recall_number") == "plural":
+            word.recall_number = "plural"
+            word.singular = metadata["singular"]
+            word.article = metadata["article"]
+        if isinstance(word, Verb) and metadata.get("forms"):
+            derived = {tense:[conjugated_form(cell,i) for i,cell in enumerate(cells)] for tense,cells in word.conjugation.items()}
+            if metadata["forms"] != derived:
+                raise ValueError("structured verb forms conflict with conjugation")
+            word.forms = derived
+    return word
+
+
+def word_to_row(word: Word) -> list[str]:
+    row = _word_to_row(word)
+    metadata = {key:getattr(word,key) for key in ("recall_form","sense","usage_context","government") if getattr(word,key)}
+    if isinstance(word,Noun) and word.recall_number == "plural":
+        metadata.update(recall_number="plural",singular=word.singular,article=word.article)
+    if isinstance(word,Verb) and word.forms:
+        metadata["forms"] = word.forms
+    if metadata:
+        row.append("meta:"+json.dumps(metadata,ensure_ascii=False,sort_keys=True))
+    return row

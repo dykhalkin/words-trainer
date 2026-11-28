@@ -9,9 +9,9 @@ from typing import Any
 
 from aiogram import Router
 from aiogram.filters import Command, CommandStart
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, Message, ForceReply
 
-from vocab import db, llm, reminders, scheduler, statistics, words
+from vocab import db, llm, reminders, scheduler, statistics, words, issues as issue_store
 
 from .context import ContextExerciseService
 from .grader import TutorGraderService
@@ -27,6 +27,7 @@ from .keyboards import (
     WordActionCallback,
     GradeCallback,
     FlowCallback,
+    report_kind_keyboard,
     skip_keyboard,
     answer_keyboard,
     confirm_word_action_keyboard,
@@ -231,6 +232,7 @@ async def finish_answer(
                 task_id,
                 youglish_query(verdict),
                 can_compare=bool(verdict.get("can_compare")),
+                can_continue=verdict.get("neutral_reason") == "invalid_task" and not verdict.get("session_complete"),
             ),
         )
         edit = False
@@ -245,6 +247,7 @@ async def finish_answer(
                     task_id,
                     youglish_query(verdict),
                     can_compare=bool(verdict.get("can_compare")),
+                    can_continue=verdict.get("neutral_reason") == "invalid_task" and not verdict.get("session_complete"),
                 ),
             )
         else:
@@ -255,12 +258,13 @@ async def finish_answer(
                     task_id,
                     youglish_query(verdict),
                     can_compare=bool(verdict.get("can_compare")),
+                    can_continue=verdict.get("neutral_reason") == "invalid_task" and not verdict.get("session_complete"),
                 ),
             )
     if verdict.get("session_complete"):
         await message.answer(_verdict_summary(verdict))
         return
-    if verdict.get("can_compare"):
+    if verdict.get("can_compare") or verdict.get("neutral_reason") == "invalid_task":
         return
     await send_task(
         message, database, learner, context_generator, previous_task_id=task_id
@@ -561,14 +565,15 @@ async def howto(message: Message) -> None:
 
 async def _issues_page(database: db.Database, learner: dict[str, Any], page: int) -> tuple[str, Any]:
     page_size = 8
-    rows = await words.list_word_issues(
+    rows = await issue_store.list_open(
         database, learner["id"], limit=page_size + 1, offset=page * page_size
     )
     visible = rows[:page_size]
-    lines = ["Карточки, требующие исправления:"]
+    lines = ["Открытые пометки:"]
+    labels = {"card":"карточка", "exercise":"вопрос", "grading":"оценка", "unclear":"нужен разбор"}
     lines.extend(
-        f"• #{row['word_id']} {row['lemma']} — {row['deck_name']}\n"
-        f"  {row['needs_fix_reason'] or 'причина не указана'}"
+        f"• #{row['word_id']} {row['lemma']} — {labels[row['category']]}\n"
+        f"  {row['reason'] or 'причина не указана'}"
         for row in visible
     )
     if not visible:
@@ -802,31 +807,27 @@ async def word_action(
         )
         return
     if callback_data.action == "flag":
-        result = await words.flag_answered_task_word(
-            database,
-            learner["id"],
-            callback_data.task_id,
-            reason="Ожидается комментарий пользователя",
-        )
+        await callback.answer()
+        await callback.message.edit_reply_markup(reply_markup=report_kind_keyboard(callback_data.task_id))
+        return
+    if callback_data.action in {"report_card", "report_exercise", "report_grading"}:
+        category = callback_data.action.removeprefix("report_")
+        result = await issue_store.report(database, learner["id"], callback_data.task_id, category)
         if not result:
-            await callback.answer("Карточка больше недоступна")
+            await callback.answer("Упражнение больше недоступно")
             return
-        await reminders.set_pending_action(
-            database,
-            learner["id"],
-            "card_feedback",
-            {
-                "task_id": callback_data.task_id,
-                "word_id": context["word_id"],
-            },
-        )
         await callback.answer()
         await callback.message.edit_reply_markup(reply_markup=None)
-        await callback.message.answer(
-            f"Карточка «{context['word']}» помечена и исключена из тренировок. "
-            "Что в ней неверно? "
-            "Опишите ошибку одним сообщением."
+        effect = "Карточка исключена из тренировок." if result["category"] == "card" else "Карточка остаётся в обучении."
+        prompt = await callback.message.answer(
+            f"Пометка для «{context['word']}» сохранена. {effect}\n"
+            "Опишите проблему ответом на это сообщение. Чтобы пропустить комментарий, отправьте /cancel.",
+            reply_markup=ForceReply(selective=True, input_field_placeholder="Что пошло не так?"),
         )
+        await reminders.set_pending_action(database, learner["id"], "card_feedback", {
+            "task_id":callback_data.task_id, "word_id":context["word_id"],
+            "issue_id":result["id"], "prompt_message_id":prompt.message_id,
+        })
         return
     if callback_data.action != "archive":
         await callback.answer("Неизвестное действие")
