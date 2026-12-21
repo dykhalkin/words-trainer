@@ -40,6 +40,7 @@ class MigrationTests(unittest.IsolatedAsyncioTestCase):
                     {"version": "016_compact_synonym_practice.sql"},
                     {"version": "017_card_quality_and_reports.sql"},
                     {"version": "018_app_access.sql"},
+                    {"version": "019_app_quiz.sql"},
                 ],
             )
 

@@ -761,7 +761,26 @@ A reminder is sent at most once, even across restarts or overlapping runs.
 A reminder is a short message with one action, **Review 5 words**, which starts the
 five-exercise review (6.4).
 
-### 13.4 Weekly digest
+### 13.4 Lock-screen quiz
+
+An app can ask questions while the device is locked. The learner turns it on.
+
+- **Quiz notifications:** 3, 5 or 8 a day (default 5) on chosen days and hours, without
+  sound. Each is one choice question from the learner's own words with three answers: the
+  article of a noun, the meaning of a word, or the word for a meaning. It can be answered
+  without opening the app, and the result with the example is shown at once.
+- **Widget:** always visible; shows one question without its answer and changes about every
+  20 minutes. Opening it shows the question with its choices.
+- **Choice of words:** missed words first (from one hour after the mistake), then due and
+  difficult ones. A word otherwise rests 20 hours. New words are asked only if there are no
+  studied ones.
+- **Result:** a right answer is recorded but changes nothing in the schedule. A wrong answer
+  on a studied word counts as a wrong review. A question counts once.
+- Questions are prepared on the device a week ahead and need no connection. After three
+  days without using the app or answering they become fewer, and after a week they stop.
+- While a device used in the last 3 days has the quiz on, chat reminders are paused.
+
+### 13.5 Weekly digest
 
 On the learner's local Monday, once per week, the learner receives a short
 AI-written summary of the week (at most 2000 characters) focused on repeated errors

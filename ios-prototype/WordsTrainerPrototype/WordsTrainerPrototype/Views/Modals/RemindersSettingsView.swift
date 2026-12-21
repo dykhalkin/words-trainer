@@ -1,161 +1,124 @@
 import SwiftUI
 
+/// Settings of the Lock Screen quiz.
 struct RemindersSettingsView: View {
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
 
-    @State private var draft: ReminderSettings = ReminderSettings()
-    @State private var showConfirmAlert = false
+    @State private var testSent = false
+    @State private var wasDenied = false
 
-    private var hasUnsavedChanges: Bool {
-        draft != store.reminderSettings
-    }
+    private var settings: QuizSettings { store.quizSettings }
 
     var body: some View {
         NavigationStack {
             Form {
-                if hasUnsavedChanges {
-                    Section {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Label("Unconfirmed changes", systemImage: "exclamationmark.circle")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.orange)
-                            Text("Mode: \(draft.mode.rawValue) · Window: \(draft.windowFormatted) · \(draft.frequencyLabel) (max \(draft.dailyMax)/day). Changing settings cancels current planned reminders.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            HStack(spacing: 10) {
-                                Button("Confirm & Apply") {
-                                    showConfirmAlert = true
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .controlSize(.small)
-
-                                Button("Revert") {
-                                    draft = store.reminderSettings
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                            }
-                        }
-                        .padding(.vertical, 4)
-                    }
-                }
-
-                Section("Schedule") {
-                    Picker("Mode", selection: $draft.mode) {
-                        ForEach(ReminderMode.allCases) { mode in
-                            Text(mode.rawValue).tag(mode)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-
-                    LabeledContent("Time Zone", value: draft.timeZoneName)
-
-                    // Active weekdays
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Active days")
-                            .font(.subheadline)
-                        HStack(spacing: 6) {
-                            ForEach(Weekday.allCases) { day in
-                                let active = draft.activeDays.contains(day)
-                                Button {
-                                    if active && draft.activeDays.count > 1 {
-                                        draft.activeDays.remove(day)
-                                    } else {
-                                        draft.activeDays.insert(day)
-                                    }
-                                } label: {
-                                    Text(day.shortLabel)
-                                        .font(.caption2.weight(.semibold))
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 7)
-                                        .background(active ? Color.accentColor : Color(.tertiarySystemGroupedBackground))
-                                        .foregroundStyle(active ? Color.white : Color.primary)
-                                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                    .padding(.vertical, 4)
-
-                    Stepper("Start: \(String(format: "%02d:00", draft.startHour))", value: $draft.startHour, in: 0...23)
-                    Stepper("End: \(String(format: "%02d:00", draft.endHour))", value: $draft.endHour, in: 0...23)
-
-                    Picker("Minimum gap", selection: $draft.gapHours) {
-                        Text("Every 2 hours").tag(2)
-                        Text("Every 3 hours").tag(3)
-                        Text("Every 4 hours").tag(4)
-                        Text("Every 6 hours").tag(6)
-                        Text("Once a day").tag(24)
-                    }
-
-                    LabeledContent("Daily maximum", value: "\(draft.dailyMax) / day (cap 6)")
-                }
-
                 Section {
-                    if store.plannedReminders.isEmpty {
-                        Text(store.reminderSettings.mode == .off ? "Reminders are turned off." : "No reminders currently planned.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(store.plannedReminders) { item in
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack {
-                                    Text("\(item.dayLabel) · \(item.timeLabel)")
-                                        .font(.subheadline.weight(.semibold))
-                                    Spacer()
-                                    LanguageBadge(language: item.languageHint, showLevel: false)
-                                }
-                                Text(item.previewText)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .padding(.vertical, 2)
+                    Toggle("Quiz notifications", isOn: binding(\.isOn))
+                    if wasDenied || (settings.isOn && !store.quizNotificationsAllowed) {
+                        Button("Allow notifications in iOS Settings") {
+                            if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
                         }
                     }
-
-                    Button {
-                        store.replanReminders()
-                    } label: {
-                        Label("Replan Next 48 Hours", systemImage: "arrow.clockwise")
-                    }
-                    .disabled(store.reminderSettings.mode == .off)
-                } header: {
-                    Text("Upcoming Planned Times")
                 } footer: {
-                    Text("Last reminder outcome: \(store.lastReminderOutcome)")
+                    Text("Questions from your words appear silently on the Lock Screen. Press and hold one, then tap your answer. While this is on, the Telegram bot stops sending you reminders.")
                 }
 
-                Section("Monday Weekly Digest (Preview)") {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Weekly Focus · Last 7 Days")
-                            .font(.subheadline.weight(.semibold))
-                        Text("Strongest consistency in Spanish A1 (90% recognition). In German B1, watch reflexive verb government («sich verlassen auf Akk») and single-letter umlaut slips («grundsätzlich»).")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                if settings.isOn {
+                    schedule
+                    Section {
+                        Button(testSent ? "Lock your phone now" : "Try one now") {
+                            testSent = true
+                            Task {
+                                await store.sendTestQuiz()
+                                try? await Task.sleep(for: .seconds(10))
+                                testSent = false
+                            }
+                        }
+                        .disabled(testSent)
+                    } footer: {
+                        Text("A question arrives in 8 seconds.")
                     }
-                    .padding(.vertical, 4)
+                }
+
+                Section("Lock Screen widget") {
+                    Text("Shows a question under the clock and changes it every 20 minutes. Tap it to answer.")
+                    Text("To add it: press and hold the Lock Screen, tap Customise, choose the Lock Screen, tap the area under the clock and pick AiLang.")
+                        .foregroundStyle(.secondary)
+                }
+                .font(.subheadline)
+
+                Section("How answers count") {
+                    Text("A right answer is light practice and doesn't move the word's next review. A wrong answer brings the word back sooner.")
+                        .font(.subheadline)
                 }
             }
-            .navigationTitle("Reminders")
+            .navigationTitle("Lock Screen quiz")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+            .onAppear { store.refreshQuiz() }
+        }
+    }
+
+    private var schedule: some View {
+        Section {
+            Picker("Questions a day", selection: binding(\.perDay)) {
+                ForEach([3, 5, 8], id: \.self) { Text("\($0)").tag($0) }
+            }
+            HStack(spacing: 6) {
+                ForEach(Weekday.allCases) { day in
+                    let active = settings.days.contains(day)
+                    Button { toggle(day) } label: {
+                        Text(day.shortLabel)
+                            .font(.caption2.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(active ? Color.accentColor : Color(.tertiarySystemGroupedBackground))
+                            .foregroundStyle(active ? Color.white : Color.primary)
+                            .clipShape(.rect(cornerRadius: 8))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(active ? .isSelected : [])
                 }
             }
-            .onAppear {
-                draft = store.reminderSettings
-            }
-            .alert("Apply Reminder Changes?", isPresented: $showConfirmAlert) {
-                Button("Apply") {
-                    store.applyReminderSettings(draft)
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Mode: \(draft.mode.rawValue)\nWindow: \(draft.windowFormatted)\nFrequency: \(draft.frequencyLabel) (max \(draft.dailyMax)/day)\n\nAll currently planned reminders will be cancelled and rebuilt.")
+            hourPicker("From", binding(\.startHour), excluding: settings.endHour)
+            hourPicker("Until", binding(\.endHour), excluding: settings.startHour)
+        } header: {
+            Text("Schedule")
+        } footer: {
+            if !store.nextQuizDates.isEmpty {
+                Text("Next: " + store.nextQuizDates.map { $0.formatted(.dateTime.weekday().hour().minute()) }.joined(separator: ", "))
             }
         }
+    }
+
+    private func hourPicker(_ title: String, _ value: Binding<Int>, excluding other: Int) -> some View {
+        Picker(title, selection: value) {
+            ForEach((0..<24).filter { $0 != other }, id: \.self) { Text(String(format: "%02d:00", $0)).tag($0) }
+        }
+    }
+
+    private func toggle(_ day: Weekday) {
+        var new = settings
+        if new.days.contains(day) { new.days.remove(day) } else { new.days.insert(day) }
+        guard !new.days.isEmpty else { return }
+        Task { await store.setQuiz(new) }
+    }
+
+    private func binding<Value>(_ path: WritableKeyPath<QuizSettings, Value>) -> Binding<Value> {
+        Binding(
+            get: { settings[keyPath: path] },
+            set: { value in
+                var new = settings
+                new[keyPath: path] = value
+                Task {
+                    await store.setQuiz(new)
+                    wasDenied = new.isOn && !settings.isOn
+                }
+            }
+        )
     }
 }

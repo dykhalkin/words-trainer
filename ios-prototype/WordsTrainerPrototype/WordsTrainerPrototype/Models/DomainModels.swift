@@ -497,14 +497,7 @@ struct ProblemReport: Identifiable {
     let removedFromTraining: Bool
 }
 
-enum ReminderMode: String, CaseIterable, Identifiable {
-    case smart = "Smart"
-    case off = "Off"
-
-    var id: String { rawValue }
-}
-
-enum Weekday: Int, CaseIterable, Identifiable {
+enum Weekday: Int, CaseIterable, Identifiable, Codable {
     case mon = 1, tue, wed, thu, fri, sat, sun
     var id: Int { rawValue }
 
@@ -518,44 +511,6 @@ enum Weekday: Int, CaseIterable, Identifiable {
         case .sat: return "Sat"
         case .sun: return "Sun"
         }
-    }
-}
-
-struct PlannedReminder: Identifiable {
-    let id = UUID()
-    let timeLabel: String
-    let dayLabel: String
-    let previewText: String
-    let languageHint: LanguageCode
-}
-
-struct ReminderSettings: Equatable {
-    var mode: ReminderMode = .smart
-    var activeDays: Set<Weekday> = Set(Weekday.allCases)
-    var startHour: Int = 9
-    var startMinute: Int = 0
-    var endHour: Int = 21
-    var endMinute: Int = 0
-    var gapHours: Int = 3
-    var timeZoneName: String = "Europe/Berlin"
-
-    var windowHours: Int {
-        let start = startHour * 60 + startMinute
-        let end = endHour * 60 + endMinute
-        let diff = end > start ? (end - start) : (24 * 60 - start + end)
-        return max(1, Int(ceil(Double(diff) / 60.0)))
-    }
-
-    var dailyMax: Int {
-        min(6, max(1, Int(ceil(Double(windowHours) / Double(max(1, gapHours))))))
-    }
-
-    var windowFormatted: String {
-        String(format: "%02d:%02d–%02d:%02d", startHour, startMinute, endHour, endMinute)
-    }
-
-    var frequencyLabel: String {
-        gapHours == 24 ? "Once a day" : "Every \(gapHours) hours"
     }
 }
 

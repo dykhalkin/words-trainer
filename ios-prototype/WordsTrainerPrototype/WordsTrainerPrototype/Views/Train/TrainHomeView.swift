@@ -11,6 +11,7 @@ struct TrainHomeView: View {
     @State private var showDeckPicker = false
     @State private var showContrastPicker = false
     @State private var showServerSync = false
+    @AppStorage("quizInvitationHidden") private var quizInvitationHidden = false
 
     private var lang: LanguageCode { store.activeLanguage }
     private var dueCount: Int { store.dueCount(for: lang, deckId: store.selectedDeckId) }
@@ -23,6 +24,7 @@ struct TrainHomeView: View {
             ScrollView {
                 VStack(spacing: 16) {
                     syncStatusBanner
+                    quizInvitation
                     otherLanguagesStrip
                     deckScopeBar
                     heroPracticeCard
@@ -47,9 +49,9 @@ struct TrainHomeView: View {
                     Button {
                         showReminders = true
                     } label: {
-                        Image(systemName: store.reminderSettings.mode == .smart ? "bell.badge" : "bell.slash")
+                        Image(systemName: store.quizSettings.isOn ? "bell.badge" : "bell.slash")
                     }
-                    .accessibilityLabel("Reminders")
+                    .accessibilityLabel("Lock Screen quiz")
 
                     Button {
                         showReports = true
@@ -133,6 +135,32 @@ struct TrainHomeView: View {
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private var quizInvitation: some View {
+        if store.connectionConfig.useServerBackend && !store.quizSettings.isOn && !quizInvitationHidden {
+            HStack(spacing: 10) {
+                Button { showReminders = true } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "lock.iphone").foregroundStyle(lang.accentColor)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Learn from your Lock Screen").font(.subheadline.weight(.semibold))
+                            Text("A few quick questions a day").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                    }
+                    .contentShape(.rect)
+                }
+                Button("Hide", systemImage: "xmark") { quizInvitationHidden = true }
+                    .labelStyle(.iconOnly)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .padding(12)
+            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 12))
+        }
     }
 
     private var simulatorIsModified: Bool {

@@ -7,7 +7,7 @@ from typing import Any
 
 from aiogram import Bot
 
-from vocab import db, reminders, scheduler, words
+from vocab import access, db, reminders, scheduler, words
 
 from .keyboards import start_keyboard
 
@@ -17,6 +17,8 @@ logger = logging.getLogger(__name__)
 async def run_push_cycle(bot: Bot, database: db.Database) -> int:
     sent = 0
     for learner in await words.list_active_users(database):
+        if await access.quiz_replaces_reminders(database, learner["id"]):
+            continue
         delivery = await scheduler.claim_push(database, learner["id"])
         if not delivery:
             continue

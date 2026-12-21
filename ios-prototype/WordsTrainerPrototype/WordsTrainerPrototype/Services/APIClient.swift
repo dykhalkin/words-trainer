@@ -84,8 +84,9 @@ final class APIClient {
         }
     }
 
-    func fetchBootstrap(config: ServerConnectionConfig) async throws -> BootstrapResponseDTO {
-        let request = try makeRequest(path: "/api/v1/bootstrap", method: "GET", config: config)
+    func fetchBootstrap(config: ServerConnectionConfig, quizIsOn: Bool) async throws -> BootstrapResponseDTO {
+        var request = try makeRequest(path: "/api/v1/bootstrap", method: "GET", config: config)
+        request.setValue(quizIsOn ? "on" : "off", forHTTPHeaderField: "X-AiLang-Quiz")
         let data = try await perform(request)
         return try JSONDecoder().decode(BootstrapResponseDTO.self, from: data)
     }

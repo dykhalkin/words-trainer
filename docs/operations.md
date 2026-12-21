@@ -56,6 +56,10 @@ earlier draft of migration 006 applied. It completes the evaluation snapshot,
 reminder refresh queue, pending-action constraint, and curator generation index;
 fresh databases receive the same final schema through migrations 006–008.
 
+Migration 019 adds `app_devices.quiz_on`. The app reports it with each sync. While a
+device used in the last 3 days has its Lock Screen quiz on, the bot neither plans nor
+sends that learner's reminders; `/reminders` says so.
+
 ## OpenAI roles and pricing
 
 Tutor, answer grader, and curator are separate roles. Configure the actual

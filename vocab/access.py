@@ -195,3 +195,24 @@ async def approve_request(database: db.Database, chat_id: int) -> dict[str, Any]
         await words.create_deck(database, learner["id"], "de", FIRST_DECK_NAME)
     await drop_request(database, chat_id)
     return learner
+
+
+async def set_quiz(database: db.Database, token: str, quiz_on: bool) -> None:
+    async with database.connection() as conn:
+        await conn.execute(
+            "UPDATE app_devices SET quiz_on = %s WHERE token_hash = %s AND quiz_on <> %s",
+            (quiz_on, _hash(token), quiz_on),
+        )
+
+
+async def quiz_replaces_reminders(database: db.Database, user_id: int) -> bool:
+    """True while a device in recent use shows quizzes. A lost phone must not silence the chat."""
+    async with database.connection() as conn:
+        return bool(
+            await db.fetch_one(
+                conn,
+                """SELECT 1 AS x FROM app_devices WHERE user_id = %s AND quiz_on
+                   AND last_used_at > now() - interval '3 days' LIMIT 1""",
+                (user_id,),
+            )
+        )

@@ -3,6 +3,14 @@
 What changed in each version of AiLang, newest first. Versions follow [SemVer](https://semver.org).
 `scripts/testflight.sh` sends the entry of the version it uploads to TestFlight as "What to Test".
 
+## 0.4.0 — 2026-12-22
+
+New
+- Lock Screen quiz: a few questions a day from your words, as silent notifications. Press and hold one and tap your answer, without opening the app. Turn it on with the bell on the Train tab.
+- Lock Screen widget: a question under the clock that changes every 20 minutes. Tap it to answer.
+- Missed words come back sooner. A right tap is light practice and does not move the word's next review.
+- While the quiz is on, the Telegram bot stops sending you reminders.
+
 ## 0.3.0 — 2026-12-21
 
 New

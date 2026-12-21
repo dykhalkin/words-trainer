@@ -80,9 +80,14 @@ final class AppStore {
     var contextBank: [LanguageCode: [ContextExercise]]
     var tutorThreads: [LanguageCode: [TutorMessage]]
     var reports: [ProblemReport]
-    var reminderSettings: ReminderSettings
-    var plannedReminders: [PlannedReminder]
-    var lastReminderOutcome: String = "Skipped at 13:15 — you reviewed 10 minutes earlier"
+    // Lock Screen quiz (AppStore+Quiz.swift)
+    var quizSettings = QuizSettings.load()
+    var quizNotificationsAllowed = true
+    var nextQuizDates: [Date] = []
+    var quizQuestion: QuizQuestion?
+    @ObservationIgnored var quizRefresh: Task<Void, Never>?
+    /// The server no longer accepts this device's token.
+    private(set) var accessRevoked = false
     var weeklyActivityByLanguage: [LanguageCode: [DailyActivityPoint]]
 
     // Live Session & Modals
@@ -134,9 +139,6 @@ final class AppStore {
         self.contextBank = MockData.makeContextExercises(for: initialCards)
         self.tutorThreads = MockData.makeTutorMessages()
         self.reports = MockData.makeInitialReports()
-        let initialSettings = ReminderSettings()
-        self.reminderSettings = initialSettings
-        self.plannedReminders = MockData.makePlannedReminders(for: initialSettings)
         self.weeklyActivityByLanguage = [
             .de: MockData.makeWeeklyActivity(for: .de),
             .en: MockData.makeWeeklyActivity(for: .en),
@@ -1962,23 +1964,6 @@ final class AppStore {
         }
     }
 
-    // MARK: - Reminders
-
-    func applyReminderSettings(_ newSettings: ReminderSettings) {
-        reminderSettings = newSettings
-        plannedReminders = MockData.makePlannedReminders(for: newSettings)
-        lastReminderOutcome = newSettings.mode == .off
-            ? "All planned reminders cancelled (mode set to Off)."
-            : "Plan rebuilt for the next 48 hours."
-        Haptics.success()
-    }
-
-    func replanReminders() {
-        plannedReminders = MockData.makePlannedReminders(for: reminderSettings)
-        lastReminderOutcome = "Replanned just now · \(plannedReminders.count) upcoming slots"
-        Haptics.light()
-    }
-
     // MARK: - Reset & Helpers
 
     func resetPrototypeData() {
@@ -1992,8 +1977,6 @@ final class AppStore {
         contextBank = MockData.makeContextExercises(for: cards)
         tutorThreads = MockData.makeTutorMessages()
         reports = MockData.makeInitialReports()
-        reminderSettings = ReminderSettings()
-        plannedReminders = MockData.makePlannedReminders(for: reminderSettings)
         showToast("Prototype data reset.")
     }
 
@@ -2240,13 +2223,21 @@ final class AppStore {
             }
 
             // 2. Pull fresh canonical decks, cards, SRS progress, stats, and reports
-            let bootstrap = try await apiClient.fetchBootstrap(config: connectionConfig)
+            let bootstrap = try await apiClient.fetchBootstrap(
+                config: connectionConfig, quizIsOn: quizSettings.isOn && quizNotificationsAllowed
+            )
             cacheStore.saveBootstrapCache(bootstrap)
             lastSyncedAt = Date()
             lastSyncError = nil
             applyBootstrap(bootstrap, autoSelectPreferredDeck: selectedDeckId == nil)
+            accessRevoked = false
+            refreshQuiz()
         } catch {
             lastSyncError = error.localizedDescription
+            if case APIClientError.unauthorized = error, !accessRevoked {
+                accessRevoked = true
+                refreshQuiz()
+            }
         }
     }
 
@@ -2323,6 +2314,40 @@ final class AppStore {
                 await self.flushOutboxOnly()
             }
         }
+    }
+
+    /// A right tap is light practice and moves nothing; a wrong one sends a studied word to relearning.
+    func recordQuizAnswer(_ question: QuizQuestion, option: String, correct: Bool) {
+        guard let index = cards.firstIndex(where: { $0.id == question.cardId }) else { return }
+        let affectsSchedule = !correct && cards[index].stage != .new
+        if affectsSchedule {
+            cards[index].streak = 0
+            cards[index].lapses += 1
+            cards[index].ease = max(1.3, cards[index].ease - 0.2)
+            cards[index].intervalDays = 0
+            cards[index].stage = .relearning
+            cards[index].isDue = true
+        }
+        guard connectionConfig.useServerBackend, let wordId = cards[index].serverId else { return }
+        outbox.reviews.append(OutboxReviewEvent(
+            clientEventId: "quiz-\(question.id)",
+            wordId: wordId,
+            deckId: decks.first { $0.id == cards[index].deckId }?.serverId,
+            exerciseType: question.type,
+            responseMode: "choice",
+            answerLanguage: nil,
+            prompt: question.prompt,
+            expectedAnswer: question.answer,
+            answer: option,
+            status: correct ? "correct" : "not_quite",
+            quality: correct ? 4 : 1,
+            affectsSchedule: affectsSchedule,
+            gradingSource: "deterministic",
+            graderFeedback: nil,
+            answeredAt: ISO8601DateFormatter().string(from: Date())
+        ))
+        cacheStore.saveOutbox(outbox)
+        Task { @MainActor in await self.flushOutboxOnly() }
     }
 
     @MainActor

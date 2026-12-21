@@ -18,8 +18,10 @@ from bot.access import (
     handle_stranger,
     learner_access_action,
 )
+from bot.curator import run_plan_cycle
 from bot.keyboards import AppAccessCallback, LearnerAccessCallback, app_access_keyboard
 from bot.middleware import LearnerMiddleware
+from bot.push import run_push_cycle
 from vocab import access, quick_check, words
 
 from .support import temporary_database
@@ -139,6 +141,32 @@ class AppAccessTests(unittest.IsolatedAsyncioTestCase):
         await app_access_action(callback, off, self.database, self.anna)
         self.assertEqual(await access.list_devices(self.database, self.anna["id"]), [])
         self.assertNotIn("Connected devices", message.edit_text.await_args.args[0])
+
+    async def test_quiz_pauses_chat_reminders_only_while_the_device_is_in_use(self) -> None:
+        token, _ = await access.redeem_code(
+            self.database, await access.create_code(self.database, self.anna["id"]), "iPhone"
+        )
+
+        async def sync(quiz: str | None) -> bool:
+            headers = {"Authorization": f"Bearer {token}"} | ({"X-AiLang-Quiz": quiz} if quiz else {})
+            response = await self.client.get("/api/v1/bootstrap", headers=headers)
+            self.assertEqual(response.status_code, 200)
+            return await access.quiz_replaces_reminders(self.database, self.anna["id"])
+
+        self.assertFalse(await sync(None))
+        self.assertTrue(await sync("on"))
+        self.assertTrue(await sync(None))
+        self.assertFalse(await access.quiz_replaces_reminders(self.database, self.boris["id"]))
+        with patch("bot.push.scheduler.claim_push", AsyncMock(return_value=None)) as claim:
+            await run_push_cycle(AsyncMock(), self.database)
+        self.assertEqual([call.args[1] for call in claim.await_args_list], [self.boris["id"]])
+        with patch("bot.curator.reminders.ensure_refresh", AsyncMock()) as plan:
+            await run_plan_cycle(AsyncMock(), self.database)
+        self.assertEqual([call.args[1] for call in plan.await_args_list], [self.boris["id"]])
+        async with self.database.connection() as conn:
+            await conn.execute("UPDATE app_devices SET last_used_at = now() - interval '4 days'")
+        self.assertFalse(await access.quiz_replaces_reminders(self.database, self.anna["id"]))
+        self.assertFalse(await sync("off"))
 
     async def test_app_gets_english_explanations(self) -> None:
         for expected, answer, note in (

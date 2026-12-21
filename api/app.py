@@ -227,6 +227,11 @@ def create_app(
         if not learner:
             return _unauthorized()
 
+        quiz = request.headers.get("x-ailang-quiz")
+        if quiz in {"on", "off"}:
+            token = request.headers["authorization"][7:].strip()
+            await access.set_quiz(database_instance, token, quiz == "on")
+
         now = datetime.now(timezone.utc)
         user_id = int(learner["id"])
 

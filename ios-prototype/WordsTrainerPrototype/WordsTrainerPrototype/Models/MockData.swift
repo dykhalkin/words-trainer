@@ -1244,30 +1244,6 @@ enum MockData {
         ]
     }
 
-    static func makePlannedReminders(for settings: ReminderSettings) -> [PlannedReminder] {
-        guard settings.mode == .smart else { return [] }
-        return [
-            PlannedReminder(
-                timeLabel: "10:30",
-                dayLabel: "Today",
-                previewText: "5 due German cards waiting — quick 3-minute recall check?",
-                languageHint: .de
-            ),
-            PlannedReminder(
-                timeLabel: "16:15",
-                dayLabel: "Today",
-                previewText: "Short Spanish A1 warm-up: 5 cards ready.",
-                languageHint: .es
-            ),
-            PlannedReminder(
-                timeLabel: "09:45",
-                dayLabel: "Tomorrow",
-                previewText: "English B2 nuance review — 5 due cards.",
-                languageHint: .en
-            )
-        ]
-    }
-
     static func makeWeeklyActivity(for language: LanguageCode) -> [DailyActivityPoint] {
         switch language {
         case .de:

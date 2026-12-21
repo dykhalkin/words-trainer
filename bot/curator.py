@@ -12,7 +12,7 @@ from agents import Agent, RunConfig, Runner
 from aiogram import Bot
 from pydantic import BaseModel, ConfigDict, Field
 
-from vocab import curator, db, llm, reminders, scheduler, words
+from vocab import access, curator, db, llm, reminders, scheduler, words
 
 from .config import Settings
 
@@ -229,6 +229,8 @@ class CuratorService:
 async def run_plan_cycle(service: CuratorService, database: db.Database) -> int:
     completed = 0
     for learner in await words.list_active_users(database):
+        if await access.quiz_replaces_reminders(database, learner["id"]):
+            continue
         await reminders.ensure_refresh(database, learner["id"])
         if not await reminders.needs_refresh(database, learner["id"]):
             continue

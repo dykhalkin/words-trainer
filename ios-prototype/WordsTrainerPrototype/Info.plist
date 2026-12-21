@@ -4,6 +4,17 @@
 <dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>ailang</string>
+			</array>
+		</dict>
+	</array>
+	<key>SharedKeychainGroup</key>
+	<string>$(SHARED_KEYCHAIN_GROUP)</string>
 	<key>WordsServerAddress</key>
 	<string>$(WORDS_SERVER_ADDRESS)</string>
 	<key>NSAppTransportSecurity</key>

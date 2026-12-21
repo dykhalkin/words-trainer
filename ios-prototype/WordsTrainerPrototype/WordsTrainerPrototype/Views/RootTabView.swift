@@ -48,6 +48,12 @@ struct RootTabView: View {
             )) { summary in
                 SessionSummaryView(summary: summary)
             }
+            .sheet(item: Binding(
+                get: { store.quizQuestion },
+                set: { store.quizQuestion = $0 }
+            )) { question in
+                QuizSheet(question: question).id(question.id)
+            }
             .sheet(isPresented: $showReminders) {
                 RemindersSettingsView()
             }

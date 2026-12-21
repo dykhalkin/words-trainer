@@ -3,7 +3,8 @@
 
   asc.py builds                    uploaded builds with their "What to Test"
   asc.py next-build 0.2.0          next build number; fails if that version is already uploaded
-  asc.py profile                   install the App Store provisioning profile
+  asc.py profiles [--create]       install the App Store profiles of the app and its widget;
+                                   --create makes the widget's if it is missing
   asc.py notes 0.2.0               the CHANGELOG.md entry of that version
   asc.py set-notes 0.2.0 5 MINUTES write that entry into "What to Test" of build 5, waiting for it
 
@@ -16,6 +17,7 @@ CHANGELOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "CHAN
 # TestFlight's limit for "What to Test".
 NOTES_LIMIT = 4000
 PROFILE = "AiLang App Store"
+WIDGET_PROFILE = "AiLang Widget App Store"
 PROFILE_DIR = os.path.expanduser("~/Library/Developer/Xcode/UserData/Provisioning Profiles")
 API = "https://api.appstoreconnect.apple.com"
 
@@ -111,15 +113,53 @@ def next_build(version):
     print(max((int(b["build"]) for b in existing if b["build"].isdigit()), default=0) + 1)
 
 
-def profile():
-    code, body = call(f"/v1/profiles?filter[name]={PROFILE.replace(' ', '%20')}")
-    active = [p["attributes"] for p in body.get("data", []) if p["attributes"]["profileState"] == "ACTIVE"]
-    if code != 200 or not active:
-        fail(f"No active provisioning profile named “{PROFILE}” ({code}: {errors(body)})")
+def active_profile(name):
+    code, body = call(f"/v1/profiles?filter[name]={name.replace(' ', '%20')}")
+    if code != 200:
+        fail(f"Could not look up the profile “{name}” ({code}: {errors(body)})")
+    return next((p for p in body["data"] if p["attributes"]["profileState"] == "ACTIVE"), None)
+
+
+def create_widget_profile():
+    """Registers the widget's bundle ID and a profile with the same certificates as the app's."""
+    main = active_profile(PROFILE) or fail(f"No active provisioning profile named “{PROFILE}”")
+    code, certificates = call(f"/v1/profiles/{main['id']}/certificates")
+    if code != 200:
+        fail(f"Could not read the certificates ({code}: {errors(certificates)})")
+    identifier = BUNDLE + ".widget"
+    code, body = call(f"/v1/bundleIds?filter[identifier]={identifier}")
+    found = next((b for b in body.get("data", []) if b["attributes"]["identifier"] == identifier), None)
+    if not found:
+        code, body = call("/v1/bundleIds", payload={"data": {"type": "bundleIds", "attributes": {
+            "identifier": identifier, "name": "AiLang Widget", "platform": "IOS"}}})
+        if code != 201:
+            fail(f"Could not register {identifier} ({code}: {errors(body)})")
+        found = body["data"]
+    code, body = call("/v1/profiles", payload={"data": {
+        "type": "profiles", "attributes": {"name": WIDGET_PROFILE, "profileType": "IOS_APP_STORE"},
+        "relationships": {
+            "bundleId": {"data": {"type": "bundleIds", "id": found["id"]}},
+            "certificates": {"data": [{"type": "certificates", "id": c["id"]} for c in certificates["data"]]}}}})
+    if code != 201:
+        fail(f"Could not create the profile “{WIDGET_PROFILE}” ({code}: {errors(body)})")
+    return body["data"]
+
+
+def profiles(create=False):
     os.makedirs(PROFILE_DIR, exist_ok=True)
-    with open(os.path.join(PROFILE_DIR, active[0]["uuid"] + ".mobileprovision"), "wb") as out:
-        out.write(base64.b64decode(active[0]["profileContent"]))
-    print(f"Profile {PROFILE}: valid until {active[0]['expirationDate'][:10]}")
+    for name in (PROFILE, WIDGET_PROFILE):
+        found = active_profile(name)
+        if not found and name == WIDGET_PROFILE:
+            if not create:
+                print(f"Profile {name}: missing; the release creates it")
+                continue
+            found = create_widget_profile()
+        if not found:
+            fail(f"No active provisioning profile named “{name}”")
+        info = found["attributes"]
+        with open(os.path.join(PROFILE_DIR, info["uuid"] + ".mobileprovision"), "wb") as out:
+            out.write(base64.b64decode(info["profileContent"]))
+        print(f"Profile {name}: valid until {info['expirationDate'][:10]}")
 
 
 def notes(version):
@@ -192,8 +232,8 @@ if __name__ == "__main__":
         builds()
     elif command == "next-build" and len(args) == 1:
         next_build(args[0])
-    elif command == "profile" and not args:
-        profile()
+    elif command == "profiles" and args in ([], ["--create"]):
+        profiles(create=bool(args))
     elif command == "notes" and len(args) == 1:
         print(notes(args[0]) or fail(f"CHANGELOG.md has no entry for {args[0]}"))
     elif command == "set-notes" and len(args) == 3:

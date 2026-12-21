@@ -17,8 +17,8 @@ VERSION=$(sed -n 's/^MARKETING_VERSION = //p' Config/App.xcconfig)
 BUILD=$(python3 scripts/asc.py next-build "$VERSION")
 echo "== AiLang $VERSION (build $BUILD): What to Test =="
 python3 scripts/asc.py notes "$VERSION"
-python3 scripts/asc.py profile
-[ "${1:-}" != "--check" ] || exit 0
+[ "${1:-}" != "--check" ] || { python3 scripts/asc.py profiles; exit 0; }
+python3 scripts/asc.py profiles --create
 
 ARCHIVE=build/AiLang.xcarchive
 APP="$ARCHIVE/Products/Applications/WordsTrainerPrototype.app"
@@ -29,10 +29,17 @@ xcodebuild -project WordsTrainerPrototype.xcodeproj -scheme WordsTrainerPrototyp
   -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build/dd \
   -archivePath "$ARCHIVE" CURRENT_PROJECT_VERSION="$BUILD" CODE_SIGNING_ALLOWED=NO \
   archive > build/archive.log 2>&1 || { grep "error" build/archive.log; exit 1; }
-codesign -f -s - "$APP"
+# The export step keeps the entitlements it finds in this temporary signature.
+TEAM_ID=$(sed -n 's/^DEVELOPMENT_TEAM = //p' Config/Local.xcconfig)
+BUNDLE_ID=$(sed -n 's/^APP_BUNDLE_ID = //p' Config/App.xcconfig)
+for NAME in QuizWidget App; do
+  sed -e "s/\$(SHARED_KEYCHAIN_GROUP)/$TEAM_ID.$BUNDLE_ID.shared/" -e "s/\$(DEVELOPMENT_TEAM)/$TEAM_ID/" \
+    -e "s/\$(APP_BUNDLE_ID)/$BUNDLE_ID/" "Config/$NAME.entitlements" > "build/$NAME.entitlements"
+done
+codesign -f -s - --entitlements build/QuizWidget.entitlements "$APP/PlugIns/QuizWidget.appex"
+codesign -f -s - --entitlements build/App.entitlements "$APP"
 
 echo "== Upload =="
-TEAM_ID=$(sed -n 's/^DEVELOPMENT_TEAM = //p' Config/Local.xcconfig)
 cp ExportOptions.plist build/ExportOptions.plist
 plutil -insert teamID -string "$TEAM_ID" build/ExportOptions.plist
 if ! xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportPath build/export \

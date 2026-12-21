@@ -10,7 +10,7 @@ from aiogram import Router
 from aiogram.filters import Command
 from aiogram.types import CallbackQuery, Message
 
-from vocab import db, reminders, scheduler
+from vocab import access, db, reminders, scheduler
 
 from .keyboards import (
     ReminderCallback,
@@ -74,6 +74,8 @@ async def policy_text(database: db.Database, user_id: int) -> tuple[str, dict[st
         "Curator выбирает полезные моменты и может прислать реже, если вы уже "
         "тренировались или повторять нечего."
     )
+    if policy["mode"] == "smart" and await access.quiz_replaces_reminders(database, user_id):
+        text = "Paused while the Lock Screen quiz in the AiLang app is on.\n\n" + text
     return text, policy
 
 
