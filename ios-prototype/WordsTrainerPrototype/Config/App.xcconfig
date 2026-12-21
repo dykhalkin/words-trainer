@@ -1,0 +1,11 @@
+// Shared defaults. Personal values belong in Config/Local.xcconfig, which git ignores.
+// Copy Local.example.xcconfig to Local.xcconfig to set them.
+DEVELOPMENT_TEAM =
+// The app's version, always MAJOR.MINOR.PATCH (SemVer): PATCH for fixes, MINOR for new features,
+// MAJOR for changes that break compatibility. Each released version has an entry in CHANGELOG.md.
+MARKETING_VERSION = 0.2.0
+// Local builds only; scripts/testflight.sh gives every upload the next number.
+CURRENT_PROJECT_VERSION = 1
+WORDS_SERVER_ADDRESS = 127.0.0.1:8080
+
+#include? "Local.xcconfig"

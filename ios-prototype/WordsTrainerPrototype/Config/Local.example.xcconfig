@@ -1,0 +1,5 @@
+// Copy to Local.xcconfig and fill in.
+// Apple Developer team ID, needed to install the app on a real device.
+DEVELOPMENT_TEAM = YOUR_TEAM_ID
+// Host and port of your vocabulary server. Leave out "http://": "//" starts a comment here.
+WORDS_SERVER_ADDRESS = 192.168.0.10:8080
