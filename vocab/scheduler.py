@@ -11,7 +11,7 @@ from typing import Any
 from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
 
-from . import db, grading, reminders, srs, statistics
+from . import db, grading, quick_check, reminders, srs, statistics
 from .exercises import GENERATORS, GeneratedExercise
 from .exercises.base import display_card_lemma, display_lemma, short_verb_tense_strip
 from .languages import ExerciseContext, language_spec
@@ -840,8 +840,26 @@ async def begin_answer_submission(
                     answer = str(options[index])
             checked = GENERATORS[task["type"]].check(expected_data, answer)
             if task["grading_policy"] == "tutor_on_mismatch" and not checked.correct:
-                evaluation_id = uuid.uuid4().hex
                 context = _evaluation_context(task)
+                slip = quick_check.check(context, answer)
+                if slip and slip.decision == "partial":
+                    slip = quick_check.check(
+                        context, answer,
+                        known_words=await quick_check.known_words(conn, user_id),
+                    )
+                if slip:
+                    return await _commit_review(
+                        conn,
+                        task,
+                        answer=answer,
+                        correct=slip.decision != "rejected",
+                        quality={"accepted": 5, "partial": 3, "rejected": 1}[slip.decision],
+                        expected=checked.expected,
+                        note=slip.feedback_ru,
+                        grading_source="deterministic",
+                        corrected_answer=slip.corrected_answer,
+                    )
+                evaluation_id = uuid.uuid4().hex
                 await conn.execute(
                     """INSERT INTO answer_evaluations(
                            id, task_id, user_id, answer, answer_hash,

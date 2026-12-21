@@ -6,7 +6,7 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 from aiogram.types import Chat, Message
 from pydantic import SecretStr, ValidationError
@@ -241,15 +241,16 @@ class SynonymFlowTests(unittest.IsolatedAsyncioTestCase):
             ),
         )
         output = message()
-        await drill.finish_answer(
-            output,
-            self.database,
-            self.owner,
-            task["task_id"],
-            "gründsätzlich",
-            edit=False,
-            grader=grader,
-        )
+        with patch("vocab.scheduler.quick_check.check", return_value=None):
+            await drill.finish_answer(
+                output,
+                self.database,
+                self.owner,
+                task["task_id"],
+                "gründsätzlich",
+                edit=False,
+                grader=grader,
+            )
         saved = await scheduler.task_context(
             self.database, self.owner["id"], task["task_id"]
         )

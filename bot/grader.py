@@ -2,17 +2,25 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 import os
+from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Awaitable, Callable
 
-from agents import Agent, RunConfig, Runner
+from agents import Agent, ModelSettings, OpenAIChatCompletionsModel, RunConfig, Runner
+from anthropic import AsyncAnthropic
+from openai import AsyncOpenAI
 
 from vocab import db, grading, llm
 from vocab.exercises.base import normalize
 
-from .config import Settings
+from .claude_grader import MAX_TOKENS, GradeCall, grade_once
+from .config import CLAUDE_PRICES, Settings
+
+logger = logging.getLogger(__name__)
 
 GRADER_INSTRUCTIONS = """You grade a language exercise fairly, using only its VISIBLE prompt,
 visible_constraints, and visible options. First decide whether the answer satisfies that prompt.
@@ -78,24 +86,192 @@ Return only the required structured schema.
 """
 
 
+VERIFIER_NOTE = (
+    "You have no hidden reference. Judge only the visible exercise and answer. "
+    "Do not infer an absent target. Mark target_reproduced=false; the caller handles that separately."
+)
+CLAUDE_TIMEOUT_SECONDS = 6.0  # Normal calls take 1-4 s; then the OpenAI backup takes over.
+OPENAI_TIMEOUT_SECONDS = 20.0
+
+
+class GraderUnavailable(RuntimeError):
+    pass
+
+
+@dataclass
+class _Spend:
+    input_tokens: int = 0
+    output_tokens: int = 0
+    usd: Decimal = Decimal(0)
+
+    def add(self, call: GradeCall) -> None:
+        self.input_tokens += call.input_tokens
+        self.output_tokens += call.output_tokens
+        self.usd += call.cost_usd
+
+
 class TutorGraderService:
     def __init__(
         self,
         settings: Settings,
         runner: Callable[..., Awaitable[Any]] = Runner.run,
+        claude: AsyncAnthropic | None = None,
     ) -> None:
         self.settings = settings
         self.runner = runner
+        self.claude = claude
+        if self.uses_claude and self.claude is None and settings.anthropic_api_key:
+            # No SDK retries: the OpenAI backup is faster than waiting out a backoff.
+            self.claude = AsyncAnthropic(
+                api_key=settings.anthropic_api_key.get_secret_value(),
+                timeout=CLAUDE_TIMEOUT_SECONDS,
+                max_retries=0,
+            )
         if settings.openai_api_key:
             os.environ.setdefault("OPENAI_API_KEY", settings.openai_api_key.get_secret_value())
 
     @property
+    def uses_claude(self) -> bool:
+        return getattr(self.settings, "grader_provider", "openai") == "anthropic"
+
+    @property
+    def _openai_available(self) -> bool:
+        return (
+            self.settings.openai_api_key is not None
+            or bool(getattr(self.settings, "openai_base_url", None))
+        )
+
+    @property
     def available(self) -> bool:
-        return self.settings.openai_api_key is not None
+        return (self.uses_claude and self.claude is not None) or self._openai_available
+
+    @property
+    def _openai_model(self) -> str:
+        return self.settings.grader_model or self.settings.tutor_model
 
     @property
     def model(self) -> str:
-        return self.settings.grader_model or self.settings.tutor_model
+        if self.uses_claude and self.claude is not None:
+            return self.settings.claude_grader_model
+        return self._openai_model
+
+    def _agent_model(self) -> str | OpenAIChatCompletionsModel:
+        base_url = getattr(self.settings, "openai_base_url", None)
+        if not base_url:
+            return self._openai_model
+        api_key = (
+            self.settings.openai_api_key.get_secret_value()
+            if self.settings.openai_api_key is not None
+            else "ollama"
+        )
+        client = AsyncOpenAI(base_url=base_url, api_key=api_key)
+        return OpenAIChatCompletionsModel(model=self._openai_model, openai_client=client)
+
+    async def _claude_call(self, extra: str, payload: str) -> GradeCall:
+        assert self.claude is not None
+        model = self.settings.claude_grader_model
+        return await grade_once(
+            self.claude,
+            model=model,
+            prices=CLAUDE_PRICES[model],
+            instructions=GRADER_INSTRUCTIONS,
+            extra_instructions=extra,
+            payload=payload,
+        )
+
+    async def _openai_call(self, extra: str, payload: str) -> GradeCall:
+        settings = (
+            ModelSettings(
+                temperature=0.0,
+                extra_body={"think": False, "reasoning_effort": "none"},
+            )
+            if getattr(self.settings, "openai_base_url", None)
+            else ModelSettings()
+        )
+        agent = Agent(
+            name="Visible answer verifier" if extra else "Language answer grader",
+            instructions=GRADER_INSTRUCTIONS + ("\n" + extra if extra else ""),
+            model=self._agent_model(),
+            model_settings=settings,
+            output_type=grading.AnswerGrade,
+        )
+        result = await self.runner(
+            agent,
+            payload,
+            max_turns=1,
+            run_config=RunConfig(tracing_disabled=True, trace_include_sensitive_data=False),
+        )
+        usage = result.context_wrapper.usage
+        input_price, output_price = self.settings.prices_for("grader")
+        cost = (
+            Decimal(usage.input_tokens) * Decimal(str(input_price))
+            + Decimal(usage.output_tokens) * Decimal(str(output_price))
+        ) / Decimal(1_000_000)
+        return GradeCall(
+            result.final_output_as(grading.AnswerGrade, raise_if_incorrect_type=True),
+            usage.input_tokens,
+            usage.output_tokens,
+            cost,
+        )
+
+    def _unknown_cost(self, payload: str, *, claude: bool) -> Decimal:
+        """Upper estimate for a call that may have been billed but never answered."""
+        if claude:
+            prices = CLAUDE_PRICES[self.settings.claude_grader_model]
+            input_price, output_price = prices.cache_write, prices.output
+        else:
+            input_price, output_price = map(
+                lambda price: Decimal(str(price)), self.settings.prices_for("grader")
+            )
+        characters = len(GRADER_INSTRUCTIONS) + len(VERIFIER_NOTE) + len(payload)
+        return (characters * input_price + MAX_TOKENS * output_price) / Decimal(1_000_000)
+
+    async def _pair(
+        self, context: dict[str, Any], answer: str, spend: _Spend, *, claude: bool
+    ) -> tuple[grading.AnswerGrade, grading.AnswerGrade]:
+        """Grade and independently verify at the same time; both must succeed."""
+        call = self._claude_call if claude else self._openai_call
+        timeout = CLAUDE_TIMEOUT_SECONDS if claude else OPENAI_TIMEOUT_SECONDS
+        graded_input = grading.grader_input(context, answer)
+        visible_input = {
+            key: value
+            for key, value in graded_input.items()
+            if key != "tracked_expression_for_progress_only"
+        }
+        payloads = [
+            json.dumps(value, ensure_ascii=False) for value in (graded_input, visible_input)
+        ]
+        results = await asyncio.gather(
+            asyncio.wait_for(call("", payloads[0]), timeout),
+            asyncio.wait_for(call(VERIFIER_NOTE, payloads[1]), timeout),
+            return_exceptions=True,
+        )
+        grades: list[grading.AnswerGrade] = []
+        error: BaseException | None = None
+        for payload, result in zip(payloads, results):
+            if isinstance(result, BaseException):
+                error = error or result
+                if not llm.was_rejected(result):
+                    spend.usd += self._unknown_cost(payload, claude=claude)
+                continue
+            spend.add(result)
+            if result.grade is not None:
+                grades.append(result.grade)
+        if len(grades) != 2:
+            raise GraderUnavailable("grader returned no usable verdict") from error
+        return grades[0], grades[1]
+
+    async def _graded_pair(
+        self, context: dict[str, Any], answer: str, spend: _Spend
+    ) -> tuple[grading.AnswerGrade, grading.AnswerGrade, str]:
+        if self.uses_claude and self.claude is not None:
+            try:
+                return *await self._pair(context, answer, spend, claude=True), self.model
+            except GraderUnavailable as exc:
+                if not self._openai_available:
+                    raise
+                logger.warning("Claude grader failed, using OpenAI: %r", exc.__cause__ or exc)
+        return *await self._pair(context, answer, spend, claude=False), self._openai_model
 
     async def grade(
         self,
@@ -108,75 +284,35 @@ class TutorGraderService:
         if context.get("exercise_type") == "phrase_context" and normalize(answer) == normalize(context.get("word", "")):
             return grading.AnswerGrade(decision="rejected", feedback_ru="Нужно полное предложение, а не копия фразы.", target_reproduced=True)
         if not self.available:
-            raise RuntimeError("OpenAI is not configured")
+            raise RuntimeError("answer grader is not configured")
+        free = not (self.uses_claude and self.claude is not None) and not any(
+            self.settings.prices_for("grader")
+        )
         usage_id = await llm.reserve(
             database,
             learner["id"],
             "answer_grader",
-            Decimal(str(self.settings.llm_reservation_usd)) * 2,
+            Decimal(0) if free else Decimal(str(self.settings.llm_reservation_usd)) * 2,
         )
-        api_started = False
+        spend = _Spend()
         try:
-            agent = Agent(
-                name="Language answer grader",
-                instructions=GRADER_INSTRUCTIONS,
-                model=self.model,
-                output_type=grading.AnswerGrade,
-            )
-            api_started = True
-            result = await self.runner(
-                agent,
-                json.dumps(grading.grader_input(context, answer), ensure_ascii=False),
-                max_turns=1,
-                run_config=RunConfig(
-                    tracing_disabled=True,
-                    trace_include_sensitive_data=False,
-                ),
-            )
-            output = result.final_output_as(
-                grading.AnswerGrade, raise_if_incorrect_type=True
-            )
-            usage = result.context_wrapper.usage
-            input_tokens, output_tokens = usage.input_tokens, usage.output_tokens
-            if output.task_valid:
-                verifier = Agent(
-                    name="Visible answer verifier",
-                    instructions=GRADER_INSTRUCTIONS + "\nYou have no hidden reference. Judge only the visible exercise and answer. "
-                        "Do not infer an absent target. Mark target_reproduced=false; the caller handles that separately.",
-                    model=self.model, output_type=grading.AnswerGrade,
-                )
-                visible_input = grading.grader_input(context, answer)
-                visible_input.pop("tracked_expression_for_progress_only", None)
-                verified = await self.runner(verifier, json.dumps(visible_input, ensure_ascii=False),
-                    max_turns=1, run_config=RunConfig(tracing_disabled=True, trace_include_sensitive_data=False))
-                check = verified.final_output_as(grading.AnswerGrade, raise_if_incorrect_type=True)
-                input_tokens += verified.context_wrapper.usage.input_tokens
-                output_tokens += verified.context_wrapper.usage.output_tokens
-                if check.decision != output.decision or not check.task_valid:
-                    # Disagreement is not evidence against the learner. Defer without SRS penalty.
-                    output = output.model_copy(update={"task_valid":False,
-                        "feedback_ru":"Проверки ответа разошлись. Задание завершено без оценки; результат требует разбора.",
-                        "comparison_expression":None, "corrected_answer":None})
-            if output.decision == "partial" and output.corrected_answer and output.corrected_answer.strip() == answer.strip():
-                output = output.model_copy(update={"task_valid":False,
-                    "feedback_ru":"Проверка предложила ответ без изменений. Задание завершено без оценки.",
-                    "corrected_answer":None, "comparison_expression":None})
-            input_price, output_price = self.settings.prices_for("grader")
-            actual = (
-                Decimal(input_tokens) * Decimal(str(input_price))
-                + Decimal(output_tokens) * Decimal(str(output_price))
-            ) / Decimal(1_000_000)
+            output, check, model = await self._graded_pair(context, answer, spend)
+        finally:
+            # Settle even when grading failed, so an outage cannot use up the monthly cap.
             await llm.reconcile(
                 database,
                 usage_id,
-                input_tokens=input_tokens,
-                output_tokens=output_tokens,
-                actual_usd=actual,
+                input_tokens=spend.input_tokens,
+                output_tokens=spend.output_tokens,
+                actual_usd=spend.usd,
             )
-            return output
-        except Exception:
-            # Once the request starts, keep the reservation as conservative accounting for an
-            # unknown failed-call cost. Pre-request failures release it immediately.
-            if not api_started:
-                await llm.release(database, usage_id)
-            raise
+        if output.task_valid and (check.decision != output.decision or not check.task_valid):
+            # Disagreement is not evidence against the learner. Defer without SRS penalty.
+            output = output.model_copy(update={"task_valid":False,
+                "feedback_ru":"Проверки ответа разошлись. Задание завершено без оценки; результат требует разбора.",
+                "comparison_expression":None, "corrected_answer":None})
+        if output.decision == "partial" and output.corrected_answer and output.corrected_answer.strip() == answer.strip():
+            output = output.model_copy(update={"task_valid":False,
+                "feedback_ru":"Проверка предложила ответ без изменений. Задание завершено без оценки.",
+                "corrected_answer":None, "comparison_expression":None})
+        return output.tagged(model)

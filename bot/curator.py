@@ -204,7 +204,7 @@ class CuratorService:
                 )
             return plan
         except Exception as exc:
-            if usage_id is not None and not api_started:
+            if usage_id is not None and (not api_started or llm.was_rejected(exc)):
                 await llm.release(database, usage_id)
             async with database.connection() as conn:
                 await conn.execute(

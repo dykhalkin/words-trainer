@@ -6,7 +6,7 @@ import hashlib
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 
 class AnswerGrade(BaseModel):
@@ -34,6 +34,16 @@ class AnswerGrade(BaseModel):
         max_length=500,
         description="For partial answers, the learner's answer with only its language errors corrected, preserving their chosen words; otherwise null.",
     )
+    # Which model produced this verdict; never part of the schema a model sees.
+    _model: str | None = PrivateAttr(default=None)
+
+    @property
+    def graded_by(self) -> str | None:
+        return self._model
+
+    def tagged(self, model: str) -> AnswerGrade:
+        self._model = model
+        return self
 
 
 @dataclass(frozen=True)

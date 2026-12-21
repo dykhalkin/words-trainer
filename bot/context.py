@@ -230,8 +230,8 @@ class ContextExerciseService:
                 actual_usd=actual,
             )
             return output
-        except Exception:
-            if not api_started:
+        except Exception as exc:
+            if not api_started or llm.was_rejected(exc):
                 await llm.release(database, usage_id)
             raise
 

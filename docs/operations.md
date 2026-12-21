@@ -7,7 +7,7 @@
 2. Keep the Mac awake: `sudo pmset -a sleep 0`; auto-login is required for a
    LaunchAgent and must be checked in System Settings.
 3. Run `scripts/install_launchd.sh`, then `scripts/ops_check.sh`.
-4. Inspect with `launchctl print gui/$UID/com.wordsbot.bot` and logs in
+4. Inspect with `launchctl print gui/$UID/com.wordsbot.bot` and `launchctl print gui/$UID/com.wordsbot.api`, and logs in
    `~/Library/Logs/wordsbot/`.
 
 ## Backups
@@ -61,12 +61,29 @@ fresh databases receive the same final schema through migrations 006–008.
 Tutor, answer grader, and curator are separate roles. Configure the actual
 rollout models with `TUTOR_MODEL`, optional `GRADER_MODEL`, and `CURATOR_MODEL`.
 Set the matching role-specific input/output prices in the protected env file;
-the built-in model-aware defaults currently cover `gpt-5.6-luna` ($1/$6) and
-`gpt-5.6-terra` ($2.50/$15) per million input/output tokens, while generic
-`LLM_*_USD_PER_MILLION` values remain the fallback for unknown models. After
-changing a model or price, restart the bot and verify reconciled `llm_usage` rows. The
-grader has no tools or chat history and never writes reviews or progress; core
-does so only after validating its structured verdict.
+the built-in model-aware defaults cover the current GPT-6 family (`gpt-6-luna` $0.10/$0.50,
+`gpt-6.1-terra` $1/$5, `gpt-6.2-sol` $2/$10, `gpt-6.2-astra` $8/$40) as well as
+`gpt-5-mini`/`gpt-5-nano` and legacy 5.6 models, while generic `LLM_*_USD_PER_MILLION`
+values remain the fallback for unknown models (and local `OPENAI_BASE_URL` endpoints
+like Ollama default to $0/$0). After changing a model or price, restart the bot/API and
+verify reconciled `llm_usage` rows. The grader has no tools or chat history and never writes
+reviews or progress; core does so only after validating its structured verdict.
+
+### Claude tutor chat
+
+`TUTOR_PROVIDER=anthropic` plus `ANTHROPIC_API_KEY` moves only the tutor chat, in both Telegram
+and the app (`/api/v1/tutor/*`), to Claude
+(`CLAUDE_TUTOR_MODEL`, default `claude-sonnet-5-6`). Context generation and curation keep
+using the OpenAI settings, including `TUTOR_MODEL`. Claude prices, with cache writes and reads, are
+built in (`CLAUDE_PRICES` in `bot/config.py`); `TUTOR_*_USD_PER_MILLION` and a local
+`OPENAI_BASE_URL` do not affect them. To roll back, set `TUTOR_PROVIDER=openai` and restart the bot and the API.
+
+`GRADER_PROVIDER=anthropic` does the same for answer grading (`CLAUDE_GRADER_MODEL`, default
+`claude-sonnet-5-6`, low effort). The grader and the verifier run at the same time. If either Claude
+call fails or takes over 6 seconds, both are repeated on the OpenAI grader when it is configured;
+`answer_evaluations.model` shows which model graded. Punctuation differences, single-letter typos
+and article errors never reach a model: `vocab/quick_check.py` settles them. To roll back, set
+`GRADER_PROVIDER=openai` and restart both services.
 
 ## Reminder delivery
 

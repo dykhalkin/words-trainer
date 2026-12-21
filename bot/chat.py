@@ -12,7 +12,7 @@ from aiogram.types import CallbackQuery, Message
 
 from vocab import db, llm, reminders, scheduler, words, issues
 
-from .agent import TutorService
+from .agent import TutorService, explain_prompt
 from .context import ContextExerciseService
 from .drill import finish_answer, send_task
 from .grader import TutorGraderService
@@ -51,7 +51,7 @@ async def send_tutor_reply(
 ) -> None:
     if not tutor.available:
         await message.answer(
-            "Преподаватель сейчас недоступен: OpenAI не настроен. Тренировки работают как обычно."
+            "Преподаватель сейчас недоступен: ключ API не настроен. Тренировки работают как обычно."
         )
         return
     try:
@@ -175,8 +175,7 @@ async def explain(
         database,
         learner,
         tutor,
-        "Объясни мой последний результат упражнения, используя current_task для task_id "
-        + callback_data.task_id,
+        explain_prompt(callback_data.task_id),
     )
 
 

@@ -1,4 +1,4 @@
-"""Learner-scoped OpenAI tutor with staged-only writes."""
+"""Learner-scoped tutor (OpenAI or Claude) with staged-only writes."""
 
 from __future__ import annotations
 
@@ -10,12 +10,16 @@ from decimal import Decimal
 from typing import Any, Awaitable, Callable, Literal
 
 from agents import Agent, RunConfig, RunContextWrapper, Runner, function_tool
+from anthropic import AsyncAnthropic
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from vocab import curator, db, llm, scheduler, words
 from vocab.words import WordCard
 
-from .config import Settings
+from .claude_tutor import run_tutor
+from .config import CLAUDE_PRICES, Settings
+
+MAX_TURNS = 6
 
 INSTRUCTIONS = """You are a concise, friendly German tutor speaking Russian.
 Use tools for learner facts; never invent progress or override deterministic grading.
@@ -45,6 +49,15 @@ plural lemma when the learning target is plural. Do not invent singular forms fo
 Use exact person labels ich, du, er/sie/es, wir, ihr, sie/Sie in conjugation cells.
 Warnings from propose_words require review: correct factual or exercise defects before asking
 for confirmation. Confirmation is not a substitute for linguistic validation.
+"""
+
+CLAUDE_NOTES = """
+Replies appear in a chat that renders only **bold** and `code`. Use short paragraphs or
+simple "•" lists; do not use headings, tables, or other Markdown.
+Earlier turns contain only text: your past tool calls and the learner's confirmations are not shown.
+Never conclude from their absence that a card was not proposed or saved, and never retract an
+earlier proposal for that reason; use lookup_word when it matters.
+Fix real defects behind propose_words warnings, but do not mention harmless automatic checks.
 """
 
 class AgentConjugation(BaseModel):
@@ -253,6 +266,16 @@ TOOLS = [
 ]
 
 
+LANGUAGE_NAMES = {"de": "German", "en": "English", "es": "Spanish"}
+
+
+def explain_prompt(task_id: str) -> str:
+    return (
+        "Объясни мой последний результат упражнения, используя current_task для task_id "
+        + task_id
+    )
+
+
 @dataclass(frozen=True)
 class TutorReply:
     text: str
@@ -264,21 +287,74 @@ class TutorService:
         self,
         settings: Settings,
         runner: Callable[..., Awaitable[Any]] = Runner.run,
+        claude: AsyncAnthropic | None = None,
     ) -> None:
         self.settings = settings
         self.runner = runner
-        if settings.openai_api_key:
+        self.claude = claude
+        if self.uses_claude:
+            if self.claude is None and settings.anthropic_api_key:
+                self.claude = AsyncAnthropic(
+                    api_key=settings.anthropic_api_key.get_secret_value()
+                )
+        elif settings.openai_api_key:
             os.environ.setdefault("OPENAI_API_KEY", settings.openai_api_key.get_secret_value())
 
     @property
+    def uses_claude(self) -> bool:
+        return self.settings.tutor_provider == "anthropic"
+
+    @property
     def available(self) -> bool:
+        if self.uses_claude:
+            return self.claude is not None
         return self.settings.openai_api_key is not None
 
+    @property
+    def model(self) -> str:
+        return self.settings.claude_tutor_model if self.uses_claude else self.settings.tutor_model
+
+    def instructions(self, language: str = "de") -> str:
+        text = INSTRUCTIONS + CLAUDE_NOTES if self.uses_claude else INSTRUCTIONS
+        if language != "de":
+            name = LANGUAGE_NAMES[language]
+            text += (
+                f"\nThe learner is currently studying {name}. Teach {name}, still explaining in "
+                f"Russian, and propose cards only for an existing {name} deck. The German-specific "
+                "rules above apply only to German.\n"
+            )
+        return text
+
+    async def _run_openai(
+        self, messages: list[dict[str, Any]], context: TutorContext, instructions: str
+    ) -> tuple[str, int, int, Decimal]:
+        agent: Agent[TutorContext] = Agent(
+            name="German tutor",
+            instructions=instructions,
+            model=self.model,
+            tools=TOOLS,
+        )
+        result = await self.runner(
+            agent,
+            messages,
+            context=context,
+            max_turns=MAX_TURNS,
+            run_config=RunConfig(tracing_disabled=True, trace_include_sensitive_data=False),
+        )
+        usage = result.context_wrapper.usage
+        input_price, output_price = self.settings.prices_for("tutor")
+        actual = (
+            Decimal(usage.input_tokens) * Decimal(str(input_price))
+            + Decimal(usage.output_tokens) * Decimal(str(output_price))
+        ) / Decimal(1_000_000)
+        return str(result.final_output), usage.input_tokens, usage.output_tokens, actual
+
     async def reply(
-        self, database: db.Database, learner: dict[str, Any], text: str
+        self, database: db.Database, learner: dict[str, Any], text: str, *, language: str = "de"
     ) -> TutorReply:
         if not self.available:
-            raise RuntimeError("OpenAI is not configured")
+            raise RuntimeError("tutor model provider is not configured")
+        instructions = self.instructions(language)
         usage_id = await llm.reserve(
             database,
             learner["id"],
@@ -286,46 +362,51 @@ class TutorService:
             Decimal(str(self.settings.llm_reservation_usd)),
         )
         context = TutorContext(database=database, learner=learner, provenance={
-            "source":"tutor", "model":self.settings.tutor_model,
-            "prompt_version":"card-quality-v1", "prompt_sha256":hashlib.sha256(INSTRUCTIONS.encode()).hexdigest(),
+            "source":"tutor", "model":self.model,
+            "prompt_version":"card-quality-v1", "prompt_sha256":hashlib.sha256(instructions.encode()).hexdigest(),
             "source_request":text,
         })
         api_started = False
+        failure: str | None = None
         try:
             history = await llm.chat_history(database, learner["id"], limit=20)
             context.provenance["source_context"] = history
-            agent: Agent[TutorContext] = Agent(
-                name="German tutor",
-                instructions=INSTRUCTIONS,
-                model=self.settings.tutor_model,
-                tools=TOOLS,
-            )
+            messages = [*history, {"role": "user", "content": text}]
             api_started = True
-            result = await self.runner(
-                agent,
-                [*history, {"role": "user", "content": text}],
-                context=context,
-                max_turns=6,
-                run_config=RunConfig(tracing_disabled=True, trace_include_sensitive_data=False),
-            )
-            usage = result.context_wrapper.usage
-            input_price, output_price = self.settings.prices_for("tutor")
-            actual = (
-                Decimal(usage.input_tokens) * Decimal(str(input_price))
-                + Decimal(usage.output_tokens) * Decimal(str(output_price))
-            ) / Decimal(1_000_000)
+            if self.uses_claude:
+                assert self.claude is not None
+                run = await run_tutor(
+                    self.claude,
+                    model=self.model,
+                    prices=CLAUDE_PRICES[self.model],
+                    instructions=instructions,
+                    messages=messages,
+                    tools=TOOLS,
+                    context=context,
+                    max_turns=MAX_TURNS,
+                )
+                reply, input_tokens, output_tokens, actual = (
+                    run.text, run.input_tokens, run.output_tokens, run.cost_usd
+                )
+                if run.stop_reason != "end_turn" or not reply:
+                    failure = f"Claude tutor stopped without a complete reply: {run.stop_reason}"
+            else:
+                reply, input_tokens, output_tokens, actual = await self._run_openai(
+                    messages, context, instructions
+                )
             await llm.reconcile(
                 database,
                 usage_id,
-                input_tokens=usage.input_tokens,
-                output_tokens=usage.output_tokens,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
                 actual_usd=actual,
             )
         except Exception:
             if not api_started:
                 await llm.release(database, usage_id)
             raise
-        reply = str(result.final_output)
+        if failure:
+            raise RuntimeError(failure)
         await llm.append_chat(database, learner["id"], "user", text)
         await llm.append_chat(database, learner["id"], "assistant", reply)
         return TutorReply(reply, list(context.proposed))

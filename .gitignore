@@ -7,3 +7,7 @@ __pycache__/
 *.log
 *.sqlite3
 backups/
+Local.xcconfig
+testflight.env
+ios-prototype/**/build/
+xcuserdata/

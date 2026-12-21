@@ -13,6 +13,14 @@ class BudgetExceeded(RuntimeError):
     pass
 
 
+def was_rejected(error: BaseException) -> bool:
+    """True when the provider answered with an HTTP error, so the call was not billed.
+
+    Timeouts and lost connections are excluded: the provider may still have done the work.
+    """
+    return isinstance(getattr(error, "status_code", None), int)
+
+
 async def reserve(
     database: db.Database, user_id: int, kind: str, amount_usd: Decimal
 ) -> int:

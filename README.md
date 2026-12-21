@@ -30,8 +30,13 @@ DATABASE_URL=postgresql://words_trainer:...@127.0.0.1:55432/words_trainer
 OWNER_CHAT_ID=...
 SPOUSE_CHAT_ID=...
 OPENAI_API_KEY=... # необязательно: drills и pushes работают без него
-TUTOR_MODEL=...    # диалоговый преподаватель
+TUTOR_MODEL=...    # диалоговый преподаватель (OpenAI) и генератор контекстов
+TUTOR_PROVIDER=openai # anthropic — диалоговый преподаватель на Claude
+ANTHROPIC_API_KEY=... # нужен, если TUTOR_PROVIDER или GRADER_PROVIDER = anthropic
+CLAUDE_TUTOR_MODEL=claude-sonnet-5-6 # или claude-opus-5-6
 CURATOR_MODEL=...  # планировщик фокуса и напоминаний
+GRADER_PROVIDER=openai # anthropic — проверка ответов на Claude, OpenAI остаётся резервом
+CLAUDE_GRADER_MODEL=claude-sonnet-5-6 # или claude-opus-5-6
 GRADER_MODEL=...   # необязательно; по умолчанию TUTOR_MODEL
 # Укажите актуальные цены каждой реально используемой модели:
 TUTOR_INPUT_USD_PER_MILLION=...

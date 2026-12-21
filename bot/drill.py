@@ -166,7 +166,7 @@ async def finish_answer(
                 database,
                 learner["id"],
                 verdict["evaluation_id"],
-                error="OpenAI is not configured",
+                error="answer grader is not configured",
                 model=grader.model if grader else "unconfigured",
             )
             await status.edit_text(
@@ -190,7 +190,7 @@ async def finish_answer(
                 verdict["evaluation_id"],
                 decision=grade.decision,
                 feedback=grade.feedback_ru,
-                model=grader.model,
+                model=grade.graded_by or grader.model,
                 target_reproduced=grade.target_reproduced,
                 task_valid=grade.task_valid,
                 comparison_expression=grade.comparison_expression,
