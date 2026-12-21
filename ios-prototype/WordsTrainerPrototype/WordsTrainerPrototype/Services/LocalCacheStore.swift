@@ -1,4 +1,5 @@
 import Foundation
+import Security
 
 /// Persists server bootstrap snapshots, offline review outbox, and connection settings on device.
 final class LocalCacheStore {
@@ -25,14 +26,23 @@ final class LocalCacheStore {
 
     func loadConfig() -> ServerConnectionConfig {
         guard let data = UserDefaults.standard.data(forKey: configKey),
-              let config = try? JSONDecoder().decode(ServerConnectionConfig.self, from: data) else {
+              var config = try? JSONDecoder().decode(ServerConnectionConfig.self, from: data) else {
             return ServerConnectionConfig()
+        }
+        if config.bearerToken.isEmpty {
+            config.bearerToken = KeychainToken.load() ?? ""
+        } else {
+            saveConfig(config) // Versions up to 0.2.0 kept the token in the settings.
         }
         return config
     }
 
     func saveConfig(_ config: ServerConnectionConfig) {
-        if let data = try? JSONEncoder().encode(config) {
+        var stored = config
+        if KeychainToken.save(config.bearerToken) {
+            stored.bearerToken = ""
+        }
+        if let data = try? JSONEncoder().encode(stored) {
             UserDefaults.standard.set(data, forKey: configKey)
         }
     }
@@ -69,5 +79,32 @@ final class LocalCacheStore {
         if let data = try? JSONEncoder().encode(outbox) {
             try? data.write(to: outboxURL, options: .atomic)
         }
+    }
+}
+
+/// The access token, kept in the Keychain and only on this device.
+enum KeychainToken {
+    private static let query: [CFString: Any] = [
+        kSecClass: kSecClassGenericPassword,
+        kSecAttrService: "words_trainer.server_token",
+        kSecAttrAccount: "default"
+    ]
+
+    static func load() -> String? {
+        var item: CFTypeRef?
+        let request = query.merging([kSecReturnData: true]) { $1 }
+        guard SecItemCopyMatching(request as CFDictionary, &item) == errSecSuccess,
+              let data = item as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    static func save(_ token: String) -> Bool {
+        let deleted = SecItemDelete(query as CFDictionary)
+        guard !token.isEmpty else { return deleted == errSecSuccess || deleted == errSecItemNotFound }
+        let item = query.merging([
+            kSecValueData: Data(token.utf8),
+            kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        ]) { $1 }
+        return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
     }
 }

@@ -228,7 +228,7 @@ class CuratorService:
 
 async def run_plan_cycle(service: CuratorService, database: db.Database) -> int:
     completed = 0
-    for learner in await words.list_users(database):
+    for learner in await words.list_active_users(database):
         await reminders.ensure_refresh(database, learner["id"])
         if not await reminders.needs_refresh(database, learner["id"]):
             continue
@@ -241,7 +241,7 @@ async def run_digest_cycle(
     service: CuratorService, bot: Bot, database: db.Database
 ) -> int:
     sent = 0
-    for learner in await words.list_users(database):
+    for learner in await words.list_active_users(database):
         run_date = await curator.local_run_date(database, learner["id"])
         if run_date.weekday() != 0:
             continue

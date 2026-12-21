@@ -200,6 +200,12 @@ def same(a: str, b: str) -> bool:
     return a == b or fold_umlauts(a) == fold_umlauts(b)
 
 
+def plural_variants(plural: str) -> list[str]:
+    """A German plural is always "die", so the learner may leave the article out."""
+    bare = re.sub(r"^die\s+", "", plural.strip(), flags=re.IGNORECASE)
+    return list(dict.fromkeys((plural, bare)))
+
+
 def check_text(
     answer: str, accepted: list[str], canonical: str,
     *, exact_quality: int = 4, allow_typo: bool = False,

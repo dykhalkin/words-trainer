@@ -96,7 +96,7 @@ struct TrainHomeView: View {
                     Image(systemName: "externaldrive.badge.wifi")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(lang.accentColor)
-                    Text("Demo data · Tap to connect your B1.1 server")
+                    Text("Demo data · Tap to connect your account")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
                 } else if store.isSyncing {

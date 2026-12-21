@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 async def run_push_cycle(bot: Bot, database: db.Database) -> int:
     sent = 0
-    for learner in await words.list_users(database):
+    for learner in await words.list_active_users(database):
         delivery = await scheduler.claim_push(database, learner["id"])
         if not delivery:
             continue

@@ -7,7 +7,12 @@ struct ExercisePromptView: View {
     let session: ActiveSessionState
 
     @State private var typedAnswer: String = ""
+    @State private var pickedArticle: String?
+    /// The learner sent a noun without an article: picking one now sends the answer.
+    @State private var isWaitingForArticle = false
     @FocusState private var isInputFocused: Bool
+
+    private static let articles = ["der", "die", "das"]
 
     private var lang: LanguageCode { exercise.answerLanguage }
 
@@ -239,7 +244,7 @@ struct ExercisePromptView: View {
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(.secondary)
 
-                Text(typedAnswer.trimmingCharacters(in: .whitespaces).isEmpty ? "die _____" : typedAnswer)
+                Text(typedAnswer.trimmingCharacters(in: .whitespaces).isEmpty ? "die _____" : (typedArticle == nil ? "die " + typedAnswer : typedAnswer))
                     .font(.title3.weight(.bold))
                     .foregroundStyle(exerciseTypeTint)
                     .padding(.horizontal, 12)
@@ -441,11 +446,88 @@ struct ExercisePromptView: View {
         }
     }
 
+    // MARK: - Articles
+
+    private var needsArticle: Bool {
+        exercise.type == .recall && lang == .de && exercise.card.article != nil && !exercise.card.isPluralRecall
+    }
+
+    /// A German plural is always "die", so it is added for the learner.
+    private var isPluralAnswer: Bool {
+        lang == .de && (exercise.type == .nounPlural
+            || (exercise.type == .recall && exercise.card.isPluralRecall))
+    }
+
+    /// An article typed by hand always wins over the buttons.
+    private var typedArticle: String? {
+        let words = typedAnswer.lowercased().split(separator: " ").map(String.init)
+        guard words.count > 1, let first = words.first, Self.articles.contains(first) else { return nil }
+        return first
+    }
+
+    private func submitTyped() {
+        let text = typedAnswer.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        if typedArticle != nil || !(needsArticle || isPluralAnswer) {
+            store.submitAnswer(text)
+        } else if isPluralAnswer {
+            store.submitAnswer("die " + text)
+        } else if let pickedArticle {
+            store.submitAnswer(pickedArticle + " " + text)
+        } else {
+            isWaitingForArticle = true
+            Haptics.warning()
+        }
+    }
+
+    private var articlePicker: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                ForEach(Self.articles, id: \.self) { article in
+                    let isPicked = (typedArticle ?? pickedArticle) == article
+                    let tint = germanArticleTint(article)
+                    Button {
+                        pickedArticle = article
+                        Haptics.light()
+                        if isWaitingForArticle {
+                            isWaitingForArticle = false
+                            submitTyped()
+                        }
+                    } label: {
+                        Text(article)
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(isPicked ? Color.white : tint)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(isPicked ? tint : tint.opacity(0.14))
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(session.isCheckingAnswer || typedArticle != nil)
+                    .accessibilityAddTraits(isPicked ? .isSelected : [])
+                }
+            }
+            if isWaitingForArticle {
+                Text("Pick the article to send your answer")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.orange)
+            }
+        }
+    }
+
     // MARK: - Typed Input
 
     private var typedInputSection: some View {
         VStack(spacing: 12) {
+            if needsArticle {
+                articlePicker
+            }
+
             HStack(spacing: 10) {
+                if isPluralAnswer && typedArticle == nil {
+                    Text("die")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
                 TextField(typedPlaceholder, text: $typedAnswer)
                     .textFieldStyle(.plain)
                     .font(.body)
@@ -453,13 +535,10 @@ struct ExercisePromptView: View {
                     .textInputAutocapitalization(.never)
                     .focused($isInputFocused)
                     .submitLabel(.send)
-                    .onSubmit {
-                        store.submitAnswer(typedAnswer)
-                    }
+                    .onSubmit(submitTyped)
+                    .onChange(of: typedAnswer) { isWaitingForArticle = false }
 
-                Button {
-                    store.submitAnswer(typedAnswer)
-                } label: {
+                Button(action: submitTyped) {
                     Image(systemName: "arrow.up.circle.fill")
                         .font(.title2)
                         .foregroundStyle(typedAnswer.trimmingCharacters(in: .whitespaces).isEmpty ? Color.secondary.opacity(0.4) : exerciseTypeTint)
@@ -487,7 +566,8 @@ struct ExercisePromptView: View {
         switch exercise.type {
         case .cloze, .phraseCloze: return "Fill the blank in \(lang.displayName)…"
         case .verbForm: return "Type verb form…"
-        case .nounPlural: return "Type full plural (e.g. die …)…"
+        case .nounPlural: return "Type the plural…"
+        case .recall where needsArticle: return "Type the noun…"
         default: return "Type in \(lang.displayName)…"
         }
     }

@@ -14,7 +14,7 @@ from vocab import db, llm, reminders, scheduler, words, issues
 
 from .agent import TutorService, explain_prompt
 from .context import ContextExerciseService
-from .drill import finish_answer, send_task
+from .drill import ask_article, finish_answer, send_task
 from .grader import TutorGraderService
 from .keyboards import ExplainCallback, PendingCallback, pending_keyboard
 from .reminders import handle_pending_text
@@ -139,6 +139,8 @@ async def text_answer_or_chat(
         return
     task = await scheduler.get_open_task(database, learner["id"])
     if task:
+        if await ask_article(message, database, learner, task["task_id"]):
+            return
         await finish_answer(
             message,
             database,

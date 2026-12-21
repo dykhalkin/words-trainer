@@ -11,6 +11,7 @@ from vocab.exercises import cloze as cloze_exercise
 from vocab.exercises import phrase as phrase_exercise
 from vocab.models import PERSONS, TENSES, Noun, Phrase, Verb, VerbPrep, Word, normalize_preposition
 
+LANGUAGE_NAMES = {"de": "German", "en": "English", "es": "Spanish"}
 TENSE_LABELS = {
     "praesens": "Präsens",
     "perfekt": "Perfekt",
@@ -111,6 +112,52 @@ def _build_verb_forms(word: Word) -> list[dict[str, Any]]:
             }
         )
     return entries
+
+
+def grading_prompt(
+    word: Word,
+    language: str,
+    exercise_type: str,
+    prompt: str,
+    constraints: dict[str, Any],
+    expected_answer: str | None,
+) -> str:
+    """The whole question the learner saw in the app.
+
+    The app shows the task in several labels and sends only the main one, for example just the
+    verb. Without the tense and person the grader has to guess, and its two checks disagree.
+    """
+    if exercise_type == "verb_form":
+        tense, person = constraints.get("tense"), constraints.get("person")
+        if not (tense and person):  # App versions up to 0.2.0 do not send them.
+            matches = [
+                form for form in _build_verb_forms(word)
+                if form["expected_form"] == (expected_answer or "").strip()
+            ]
+            if not matches:
+                return prompt
+            tense = " / ".join(dict.fromkeys(form["tense"] for form in matches))
+            person = " / ".join(dict.fromkeys(form["person"] for form in matches))
+        return (
+            f"«{prompt}»: {tense}, {person} — ? "
+            "(the form used in a main clause; the subject pronoun is optional)"
+        )
+    if exercise_type == "noun_plural":
+        return f"Write the plural: «{prompt}» (the article die is optional)"
+    if exercise_type in {"cloze", "phrase_cloze"}:
+        return f"Fill the gap: {prompt}"
+    if exercise_type == "recall":
+        shape = ""
+        if isinstance(word, Noun):
+            shape = " (plural)" if word.recall_number == "plural" else " (with its article)"
+        elif isinstance(word, VerbPrep):
+            shape = " (with preposition and case)" if word.preposition else " (with its object in the right case)"
+        elif isinstance(word, Phrase):
+            shape = " (the whole phrase)"
+        elif (word.recall_form or word.lemma).startswith("sich "):
+            shape = " (reflexive verb, including sich)"
+        return f"Say in {LANGUAGE_NAMES.get(language, 'the studied language')}: «{prompt}»{shape}"
+    return prompt
 
 
 def _visible_form_and_aliases(word: Word) -> tuple[str, str | None, list[str]]:

@@ -11,16 +11,24 @@ from typing import Any, Literal
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, ValidationError, model_validator
 from starlette.applications import Starlette
+from starlette.middleware import Middleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from bot.agent import TutorService, explain_prompt
 from bot.grader import TutorGraderService
-from vocab import db, grading, issues, llm, quick_check, scheduler, srs, statistics, words
+from vocab import access, db, grading, issues, llm, quick_check, scheduler, srs, statistics, words
 
 from .config import ApiSettings, load_api_settings
-from .serializers import serialize_card, serialize_deck, serialize_proposal, serialize_report
+from .limits import RequestLimits
+from .serializers import (
+    grading_prompt,
+    serialize_card,
+    serialize_deck,
+    serialize_proposal,
+    serialize_report,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +64,11 @@ class TutorMessageRequest(BaseModel):
         if (self.text is None) == (self.explain_task_id is None):
             raise ValueError("send either text or explain_task_id")
         return self
+
+
+class PairRequest(BaseModel):
+    code: str = Field(min_length=1, max_length=40)
+    device_name: str = Field(default="iPhone", max_length=200)
 
 
 class ResolveProposalRequest(BaseModel):
@@ -107,12 +120,26 @@ async def _authenticate(
     database: db.Database,
     settings: ApiSettings,
 ) -> dict[str, Any] | None:
+    learner = await _learner_for_request(request, database, settings)
+    return None if learner is None or learner["blocked_at"] else learner
+
+
+async def _learner_for_request(
+    request: Request,
+    database: db.Database,
+    settings: ApiSettings,
+) -> dict[str, Any] | None:
     header = request.headers.get("authorization", "")
     if not header.lower().startswith("bearer "):
         return None
     presented = header[7:].strip()
     if not presented:
         return None
+
+    # Tokens issued to a device through the learner's own Telegram chat.
+    learner = await access.learner_for_token(database, presented)
+    if learner:
+        return learner
 
     # 1. Named tokens map: API_TOKENS="misha:tok1,swetlana:tok2"
     for configured_token, learner_name in settings.parsed_named_tokens().items():
@@ -179,6 +206,20 @@ def create_app(
                 "ai_grading_available": grader_instance.available,
                 "server_time": datetime.now(timezone.utc).isoformat(),
             }
+        )
+
+    async def pair(request: Request) -> JSONResponse:
+        """Swap a one-time code from the bot for this device's own token."""
+        try:
+            payload = PairRequest.model_validate(await request.json())
+        except (ValidationError, ValueError):
+            return JSONResponse({"error": "invalid_request"}, status_code=400)
+        paired = await access.redeem_code(database_instance, payload.code, payload.device_name)
+        if not paired:
+            return JSONResponse({"error": "invalid_code"}, status_code=401)
+        token, learner = paired
+        return JSONResponse(
+            {"token": token, "learner_id": int(learner["id"]), "learner_name": learner["name"]}
         )
 
     async def bootstrap(request: Request) -> JSONResponse:
@@ -279,7 +320,14 @@ def create_app(
             "language": str(word_row["language"]),
             "answer_language": payload.answer_language,
             "exercise_type": payload.exercise_type,
-            "prompt": payload.prompt,
+            "prompt": grading_prompt(
+                word,
+                str(word_row["language"]),
+                payload.exercise_type,
+                payload.prompt,
+                payload.visible_constraints,
+                payload.expected_answer,
+            ),
             "objective": payload.objective,
             "visible_constraints": payload.visible_constraints,
             "word": word.recall_form or word.lemma,
@@ -301,6 +349,7 @@ def create_app(
                 },
                 payload.answer,
                 known_words=known,
+                english=True,
             )
         try:
             grade = slip or await grader_instance.grade(
@@ -308,6 +357,7 @@ def create_app(
                 learner,
                 context=context,
                 answer=payload.answer,
+                english=True,
             )
         except llm.BudgetExceeded as exc:
             return JSONResponse(
@@ -340,7 +390,9 @@ def create_app(
             status = "not_quite"
 
         letter_note = (
-            grading.spelling_correction_note(payload.answer, grade.corrected_answer)
+            grading.spelling_correction_note(
+                payload.answer, grade.corrected_answer, english=True
+            )
             if status == "almost_correct"
             else None
         )
@@ -381,7 +433,7 @@ def create_app(
             )
             if not task or task["status"] != "answered":
                 return JSONResponse({"error": "task_not_found"}, status_code=404)
-            prompt = explain_prompt(payload.explain_task_id)
+            prompt = explain_prompt(payload.explain_task_id, english=True)
         else:
             prompt = payload.text or ""
 
@@ -389,7 +441,7 @@ def create_app(
             return JSONResponse({"error": "ai_unavailable"}, status_code=503)
         try:
             reply = await tutor_instance.reply(
-                database_instance, learner, prompt, language=payload.language
+                database_instance, learner, prompt, language=payload.language, english=True
             )
         except llm.BudgetExceeded:
             return JSONResponse({"error": "budget_exceeded"}, status_code=503)
@@ -637,10 +689,13 @@ def create_app(
 
     routes = [
         Route("/api/v1/health", health, methods=["GET"]),
+        Route("/api/v1/pair", pair, methods=["POST"]),
         Route("/api/v1/bootstrap", bootstrap, methods=["GET"]),
         Route("/api/v1/grade-semantic", grade_semantic, methods=["POST"]),
         Route("/api/v1/tutor/messages", tutor_message, methods=["POST"]),
         Route("/api/v1/tutor/proposals/{pending_id}", resolve_proposal, methods=["POST"]),
         Route("/api/v1/sync/reviews", sync_reviews, methods=["POST"]),
     ]
-    return Starlette(routes=routes, lifespan=lifespan)
+    return Starlette(
+        routes=routes, lifespan=lifespan, middleware=[Middleware(RequestLimits)]
+    )

@@ -6,6 +6,9 @@ struct ServerSyncSheet: View {
 
     @State private var draftConfig = ServerConnectionConfig()
     @State private var showToken = false
+    @State private var code = ""
+    @State private var isConnecting = false
+    @State private var connectError: String?
     @State private var isTesting = false
     @State private var testStatusMessage: String?
     @State private var testSucceeded: Bool?
@@ -14,9 +17,37 @@ struct ServerSyncSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Toggle("Connect to Server Backend", isOn: $draftConfig.useServerBackend)
+                    TextField("Code, e.g. ABCD-2345", text: $code)
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                        .textContentType(.oneTimeCode)
+                        .font(.body.monospaced())
+                        .onSubmit(connect)
+                    Button(action: connect) {
+                        HStack {
+                            if isConnecting {
+                                ProgressView().padding(.trailing, 4)
+                            }
+                            Text(isConnecting ? "Connecting…" : "Connect")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                    }
+                    .disabled(code.trimmingCharacters(in: .whitespaces).isEmpty || isConnecting)
+                    if let connectError {
+                        Text(connectError)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    }
+                } header: {
+                    Text("Connect with Telegram")
                 } footer: {
-                    Text("When enabled, decks, cards, and statistics live on your PostgreSQL server. Everything is cached on device so Practice and Quick work offline and sync automatically when back online.")
+                    Text("Send /app to the Telegram bot, tap “Get code” and enter the code here. You can disconnect this device in the same place.")
+                }
+
+                Section {
+                    Toggle("Use my account", isOn: $draftConfig.useServerBackend)
+                } footer: {
+                    Text("Your words and progress sync with the Telegram bot. Practice and Quick also work offline. Turn this off to see demo data.")
                 }
 
                 if draftConfig.useServerBackend {
@@ -34,11 +65,11 @@ struct ServerSyncSheet: View {
 
                         HStack {
                             if showToken {
-                                TextField("Bearer Token (OWNER_API_TOKEN)", text: $draftConfig.bearerToken)
+                                TextField("Access token", text: $draftConfig.bearerToken)
                                     .textInputAutocapitalization(.never)
                                     .autocorrectionDisabled()
                             } else {
-                                SecureField("Bearer Token (OWNER_API_TOKEN)", text: $draftConfig.bearerToken)
+                                SecureField("Access token", text: $draftConfig.bearerToken)
                                     .textInputAutocapitalization(.never)
                                     .autocorrectionDisabled()
                             }
@@ -89,9 +120,9 @@ struct ServerSyncSheet: View {
                             }
                         }
                     } header: {
-                        Text("Server Connection")
+                        Text("Server (advanced)")
                     } footer: {
-                        Text("Use your Mac's LAN or Tailscale IP (with port :8080). Do not use 127.0.0.1 on a physical iPhone.")
+                        Text("You don't need this if you connected with a code.")
                     }
 
                     Section("Sync Status") {
@@ -136,7 +167,7 @@ struct ServerSyncSheet: View {
                     }
                 }
             }
-            .navigationTitle("Server & Offline Sync")
+            .navigationTitle("Account & Sync")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -151,6 +182,21 @@ struct ServerSyncSheet: View {
             }
             .onAppear {
                 draftConfig = store.connectionConfig
+            }
+        }
+    }
+
+    private func connect() {
+        guard !isConnecting, !code.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        isConnecting = true
+        connectError = nil
+        Task {
+            defer { isConnecting = false }
+            do {
+                try await store.connect(code: code, deviceName: UIDevice.current.name, config: draftConfig)
+                dismiss()
+            } catch {
+                connectError = error.localizedDescription
             }
         }
     }

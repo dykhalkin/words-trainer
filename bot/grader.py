@@ -45,6 +45,9 @@ set it false for a different expression, including an acceptable noncanonical ch
 For cloze, judge the whole visible sentence, not a generic dictionary synonym list.
 For recognition, evaluate the selected visible option in its actual direction and language.
 For grammar, enforce the explicitly requested article, case, tense, person, or inflection.
+For a requested verb form, a wrong tense, person, auxiliary, stem or participle, a missing reflexive
+pronoun, or a separable prefix left attached where a main clause splits it is rejected. Partial is
+only for a pure spelling slip in the right form. A subject pronoun is optional.
 For noun dictionary recall a missing or wrong article is rejected. For a sentence, use natural determiners.
 Reflexive infinitives "sich verstehen" and "verstehen sich" are equivalent. A missing required
 reflexive pronoun is rejected. Equivalent case labels (Akk, Akk., Akkusativ; Dat, Dativ) are
@@ -89,6 +92,10 @@ Return only the required structured schema.
 VERIFIER_NOTE = (
     "You have no hidden reference. Judge only the visible exercise and answer. "
     "Do not infer an absent target. Mark target_reproduced=false; the caller handles that separately."
+)
+ENGLISH_NOTE = (
+    "Write feedback_ru in simple English, despite the field's name and the examples above. "
+    "Keep German words and forms in German."
 )
 CLAUDE_TIMEOUT_SECONDS = 6.0  # Normal calls take 1-4 s; then the OpenAI backup takes over.
 OPENAI_TIMEOUT_SECONDS = 20.0
@@ -227,7 +234,13 @@ class TutorGraderService:
         return (characters * input_price + MAX_TOKENS * output_price) / Decimal(1_000_000)
 
     async def _pair(
-        self, context: dict[str, Any], answer: str, spend: _Spend, *, claude: bool
+        self,
+        context: dict[str, Any],
+        answer: str,
+        spend: _Spend,
+        *,
+        claude: bool,
+        english: bool,
     ) -> tuple[grading.AnswerGrade, grading.AnswerGrade]:
         """Grade and independently verify at the same time; both must succeed."""
         call = self._claude_call if claude else self._openai_call
@@ -242,7 +255,7 @@ class TutorGraderService:
             json.dumps(value, ensure_ascii=False) for value in (graded_input, visible_input)
         ]
         results = await asyncio.gather(
-            asyncio.wait_for(call("", payloads[0]), timeout),
+            asyncio.wait_for(call(ENGLISH_NOTE if english else "", payloads[0]), timeout),
             asyncio.wait_for(call(VERIFIER_NOTE, payloads[1]), timeout),
             return_exceptions=True,
         )
@@ -262,16 +275,20 @@ class TutorGraderService:
         return grades[0], grades[1]
 
     async def _graded_pair(
-        self, context: dict[str, Any], answer: str, spend: _Spend
+        self, context: dict[str, Any], answer: str, spend: _Spend, *, english: bool
     ) -> tuple[grading.AnswerGrade, grading.AnswerGrade, str]:
         if self.uses_claude and self.claude is not None:
             try:
-                return *await self._pair(context, answer, spend, claude=True), self.model
+                return *await self._pair(
+                    context, answer, spend, claude=True, english=english
+                ), self.model
             except GraderUnavailable as exc:
                 if not self._openai_available:
                     raise
                 logger.warning("Claude grader failed, using OpenAI: %r", exc.__cause__ or exc)
-        return *await self._pair(context, answer, spend, claude=False), self._openai_model
+        return *await self._pair(
+            context, answer, spend, claude=False, english=english
+        ), self._openai_model
 
     async def grade(
         self,
@@ -280,9 +297,11 @@ class TutorGraderService:
         *,
         context: dict[str, Any],
         answer: str,
+        english: bool = False,
     ) -> grading.AnswerGrade:
+        """Grade an answer; `english` sets the language of the explanation."""
         if context.get("exercise_type") == "phrase_context" and normalize(answer) == normalize(context.get("word", "")):
-            return grading.AnswerGrade(decision="rejected", feedback_ru="Нужно полное предложение, а не копия фразы.", target_reproduced=True)
+            return grading.AnswerGrade(decision="rejected", feedback_ru="Write a full sentence, not a copy of the phrase." if english else "Нужно полное предложение, а не копия фразы.", target_reproduced=True)
         if not self.available:
             raise RuntimeError("answer grader is not configured")
         free = not (self.uses_claude and self.claude is not None) and not any(
@@ -296,7 +315,9 @@ class TutorGraderService:
         )
         spend = _Spend()
         try:
-            output, check, model = await self._graded_pair(context, answer, spend)
+            output, check, model = await self._graded_pair(
+                context, answer, spend, english=english
+            )
         finally:
             # Settle even when grading failed, so an outage cannot use up the monthly cap.
             await llm.reconcile(
@@ -309,10 +330,10 @@ class TutorGraderService:
         if output.task_valid and (check.decision != output.decision or not check.task_valid):
             # Disagreement is not evidence against the learner. Defer without SRS penalty.
             output = output.model_copy(update={"task_valid":False,
-                "feedback_ru":"Проверки ответа разошлись. Задание завершено без оценки; результат требует разбора.",
+                "feedback_ru":"The two checks of this answer disagreed, so it was not graded." if english else "Проверки ответа разошлись. Задание завершено без оценки; результат требует разбора.",
                 "comparison_expression":None, "corrected_answer":None})
         if output.decision == "partial" and output.corrected_answer and output.corrected_answer.strip() == answer.strip():
             output = output.model_copy(update={"task_valid":False,
-                "feedback_ru":"Проверка предложила ответ без изменений. Задание завершено без оценки.",
+                "feedback_ru":"The check found no clear mistake to correct, so this answer was not graded." if english else "Проверка предложила ответ без изменений. Задание завершено без оценки.",
                 "corrected_answer":None, "comparison_expression":None})
         return output.tagged(model)

@@ -323,7 +323,7 @@ class ExerciseTests(unittest.TestCase):
         )
         self.assertFalse(phrase.Context.check(expected, "jedenfalls").correct)
 
-    def test_noun_grammar_requires_the_article_in_every_answer(self) -> None:
+    def test_noun_grammar_requires_an_article_except_in_the_plural(self) -> None:
         noun = Noun(
             lemma="die Salbe",
             kind="noun",
@@ -359,7 +359,7 @@ class ExerciseTests(unittest.TestCase):
         _, plural_expected = grammar._noun_task(  # type: ignore[attr-defined]
             noun, FixedChoice("plural")  # type: ignore[arg-type]
         )
-        self.assertFalse(grammar.check(plural_expected, "Salben").correct)
+        self.assertTrue(grammar.check(plural_expected, "Salben").correct)
         self.assertTrue(grammar.check(plural_expected, "die Salben").correct)
 
     def test_cloze_does_not_duplicate_the_example_in_note(self) -> None:

@@ -3,6 +3,21 @@
 What changed in each version of AiLang, newest first. Versions follow [SemVer](https://semver.org).
 `scripts/testflight.sh` sends the entry of the version it uploads to TestFlight as "What to Test".
 
+## 0.3.0 — 2026-12-21
+
+New
+- No more typing articles. Type the noun and tap der, die or das above the text field, before or after typing.
+- If you send a noun without an article, the app asks for it instead of marking the answer wrong.
+- Plurals: "die" is filled in for you. Type only the noun.
+
+You can still type the article yourself.
+
+- Connect with Telegram: send /app to the bot and enter the code it gives you. No server address or token to type. You can disconnect a device in the same place.
+- Explanations of your answers and the Tutor's replies are now in English. Translations on your cards stay in Russian.
+
+Fixed
+- Verb forms, such as Präteritum, no longer end with "Could not grade confidently" because the check did not know the tense and person.
+
 ## 0.2.0 — 2026-12-21
 
 New

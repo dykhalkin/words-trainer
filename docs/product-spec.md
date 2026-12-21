@@ -12,7 +12,9 @@ answer with a different but valid word.
 The reference configuration is a Russian-speaking learner studying German through a
 chat interface. Throughout this document:
 
-- **native language** means the language of all learner-facing text (reference: Russian);
+- **native language** means the language of translations, senses and situations on cards
+  (reference: Russian). An app's interface, answer explanations and tutor replies are in
+  English by default; the reference chat bot still uses the native language for them;
 - **target language** means the studied language (reference: German);
 - **entry point** means whatever the platform uses to start an action (a command, a
   menu item, a button, a screen);
@@ -44,7 +46,21 @@ These decide every ambiguous case.
 
 - Several learners use one installation. Every learner's decks, cards, progress,
   sessions, chat history, reports, reminder settings and AI budget are fully isolated.
-- Only registered learners can use the product. Input from anyone else is ignored.
+- Only learners approved by the owner can use the product, in the chat or in an app.
+- **Approval.** Anyone may start the chat. A person without access is told that the owner
+  must approve them, and gets nothing else. The owner is asked once per person and can
+  approve or decline. Approval creates the learner with one empty deck and tells them.
+  A declined person gets no further replies; the owner can still approve them later.
+  Any other input from people without access is ignored.
+- **Connecting an app.** A learner asks for a code in the chat where they are already
+  known. The code works once, for 10 minutes, and replaces any earlier unused code.
+  Entering it in the app gives that device its own access; the learner never sees or
+  types a permanent secret.
+- The learner can see their connected devices in the chat and disconnect any of them.
+- **Blocking.** The administrator can block a learner. The chat, every connected device
+  and all reminders stop at once; the learner's data is kept. After unblocking, devices
+  must be connected again.
+- Repeated wrong codes are refused for a while.
 - Each learner has a time zone (default Europe/Berlin). It defines "today", calendar
   days in statistics, reminder hours and the weekly digest day.
 - Each learner has a monthly AI spending cap (default 20 USD).
@@ -212,6 +228,10 @@ Rules:
 - A task without options tells the learner to type the answer and offers
   **Show answer and skip**.
 - Every task states or implies the language of the answer.
+- The learner never has to type an article. For a singular noun recall the product offers
+  der / die / das as actions next to the typed noun, and a missing article is asked for
+  instead of being graded. The question does not reveal whether the noun itself is right.
+  For a plural, "die" is implied and may be left out. An article typed by hand still works.
 
 **What must not be generated**
 
@@ -350,7 +370,7 @@ a grammatical form.
 
 The grader is a separate role with no tools, no chat history and no memory.
 
-**Input:** the visible prompt, visible options, hint, visible constraints, answer
+**Input:** the complete visible prompt (including, for a verb form, the tense and person), visible options, hint, visible constraints, answer
 language, exercise type, and the learner's answer. It also receives the studied
 expression, marked as *for progress tracking only*. It never receives the hidden
 reference answer or the card.
@@ -374,6 +394,8 @@ an optional comparison expression, and for almost-correct answers the corrected 
   accepted out of generosity.
 - For cloze, judge the whole sentence. For grammar, enforce the explicitly requested
   article, case, tense, person or form.
+- For a verb form, a wrong tense, person, auxiliary, stem, participle or word order is
+  rejected; only a spelling slip in the right form is almost correct.
 - For a noun recall, a missing or wrong article is rejected. A missing required
   reflexive pronoun is rejected. Equivalent case labels and both reflexive word
   orders are accepted. Inflected collocations and completed frames are accepted.
@@ -784,6 +806,7 @@ counted; skips, alternatives, practice modes and ungraded tasks are not.
 | How it works | learning guide |
 | Reports | open problem reports |
 | Reminders | reminder settings |
+| App | connect a device with a one-time code; disconnect devices |
 | Cancel | stop waiting for a report comment |
 
 ## 15. Administration
@@ -791,7 +814,7 @@ counted; skips, alternatives, practice modes and ungraded tasks are not.
 A separate surface for the owner. It manages data and background work; it never
 runs training and never grades answers. Every action is scoped to a named learner.
 
-- **Learners:** create, list, set time zone and AI spending cap.
+- **Learners:** create, list, block, unblock, set time zone and AI spending cap.
 - **Decks:** list, create, rename, delete (empty only), move a card to another deck
   of the same language.
 - **Cards:** look up; archive; restore; flag as defective with a reason; replace a

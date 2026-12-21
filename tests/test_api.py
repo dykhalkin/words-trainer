@@ -9,7 +9,7 @@ from pydantic import SecretStr
 
 from api.app import create_app
 from api.config import ApiSettings
-from api.serializers import serialize_card
+from api.serializers import grading_prompt, serialize_card
 from vocab import db, grading, words
 from vocab.models import Noun, Phrase, Verb, VerbPrep
 
@@ -22,7 +22,7 @@ class FakeGrader:
         self.grade_result = grade_result
         self.calls: list[dict[str, Any]] = []
 
-    async def grade(self, database, learner, *, context, answer) -> grading.AnswerGrade:
+    async def grade(self, database, learner, *, context, answer, english=False) -> grading.AnswerGrade:
         self.calls.append({"learner_id": learner["id"], "context": context, "answer": answer})
         if not self.available:
             raise RuntimeError("OpenAI is not configured")
@@ -308,3 +308,29 @@ class ApiIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(arch_res.status_code, 200)
                 boot3 = await client.get("/api/v1/bootstrap", headers=headers)
                 self.assertEqual(boot3.json()["cards"][0]["status"], "archived")
+
+
+class GradingPromptTests(unittest.TestCase):
+    def test_verb_form_names_tense_and_person(self) -> None:
+        verb = Verb(
+            lemma="ansagen", kind="verb", translation="объявлять", example="Er sagt an.",
+            pronunciation="",
+            conjugation={
+                "praesens": ["ich sage an", "du sagst an", "er/es/sie sagt an", "wir sagen an",
+                             "ihr sagt an", "Sie sagen an"],
+                "perfekt": ["ich habe angesagt", "du hast angesagt", "er/es/sie hat angesagt",
+                            "wir haben angesagt", "ihr habt angesagt", "Sie haben angesagt"],
+                "praeteritum": ["ich sagte an", "du sagtest an", "er/es/sie sagte an",
+                                "wir sagten an", "ihr sagtet an", "Sie sagten an"],
+            },
+        )
+
+        def prompt(constraints: dict[str, str], expected: str) -> str:
+            return grading_prompt(verb, "de", "verb_form", "ansagen", constraints, expected)
+
+        self.assertIn("Präteritum, ich —", prompt({"tense": "Präteritum", "person": "ich"}, "sagte an"))
+        # Versions up to 0.2.0 send no tense; ich and er/es/sie share this form.
+        self.assertIn("Präteritum, ich / er/es/sie —", prompt({}, "sagte an"))
+        self.assertIn("Perfekt, er/es/sie —", prompt({}, "hat angesagt"))
+        self.assertNotIn("hat angesagt", prompt({}, "hat angesagt"))
+        self.assertEqual(prompt({}, "unbekannt"), "ansagen")

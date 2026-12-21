@@ -235,7 +235,7 @@ struct Card: Identifiable, Hashable {
         }
         switch kind {
         case .noun:
-            return article != nil ? "With article" : "Target word"
+            return article != nil ? "Noun, tap its article" : "Target word"
         case .verb:
             return visibleForm.hasPrefix("sich ") ? "Include reflexive pronoun" : "Infinitive"
         case .verbWithGovernment:

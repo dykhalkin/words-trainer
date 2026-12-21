@@ -2,16 +2,32 @@
 
 from __future__ import annotations
 
+from typing import Any
 from urllib.parse import quote
 
 from aiogram.filters.callback_data import CallbackData
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import CopyTextButton, InlineKeyboardButton, InlineKeyboardMarkup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 
 class AnswerCallback(CallbackData, prefix="a"):
     task_id: str
     option: int
+
+
+class ArticleCallback(CallbackData, prefix="ar"):
+    task_id: str
+    article: str
+
+
+class AppAccessCallback(CallbackData, prefix="app"):
+    action: str
+    device_id: int = 0
+
+
+class LearnerAccessCallback(CallbackData, prefix="la"):
+    action: str
+    chat_id: int
 
 
 class StartSessionCallback(CallbackData, prefix="s"):
@@ -93,6 +109,20 @@ def answer_keyboard(task_id: str, options: list[str]) -> InlineKeyboardMarkup | 
         builder.button(text=option, callback_data=AnswerCallback(task_id=task_id, option=index))
     builder.adjust(1)
     return builder.as_markup() if options else None
+
+
+def article_keyboard(task_id: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text=article,
+                    callback_data=ArticleCallback(task_id=task_id, article=article).pack(),
+                )
+                for article in ("der", "die", "das")
+            ]
+        ]
+    )
 
 
 def confirm_word_action_keyboard(task_id: str, action: str) -> InlineKeyboardMarkup:
@@ -436,3 +466,46 @@ def report_kind_keyboard(task_id: str) -> InlineKeyboardMarkup:
         builder.button(text=label, callback_data=WordActionCallback(task_id=task_id, action=action))
     builder.adjust(1)
     return builder.as_markup()
+
+
+def app_access_keyboard(devices: list[dict[str, Any]]) -> InlineKeyboardMarkup:
+    rows = [
+        [
+            InlineKeyboardButton(
+                text="Get code", callback_data=AppAccessCallback(action="code").pack()
+            )
+        ]
+    ]
+    for device in devices:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=f"Disconnect {device['name']} ({device['created_at']:%d.%m})",
+                    callback_data=AppAccessCallback(action="off", device_id=device["id"]).pack(),
+                )
+            ]
+        )
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def app_code_keyboard(code: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="Copy code", copy_text=CopyTextButton(text=code))]
+        ]
+    )
+
+
+def learner_access_keyboard(chat_id: int, *actions: str) -> InlineKeyboardMarkup:
+    """Owner-only buttons: approve, decline, block, unblock."""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text=action.capitalize(),
+                    callback_data=LearnerAccessCallback(action=action, chat_id=chat_id).pack(),
+                )
+                for action in actions
+            ]
+        ]
+    )

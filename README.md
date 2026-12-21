@@ -28,7 +28,8 @@ uv run python -m bot
 TELEGRAM_BOT_TOKEN=...
 DATABASE_URL=postgresql://words_trainer:...@127.0.0.1:55432/words_trainer
 OWNER_CHAT_ID=...
-SPOUSE_CHAT_ID=...
+SPOUSE_CHAT_ID=... # необязательно, только для user bootstrap
+APP_INSTALL_URL=... # необязательно: ссылка на приложение (TestFlight) для /app
 OPENAI_API_KEY=... # необязательно: drills и pushes работают без него
 TUTOR_MODEL=...    # диалоговый преподаватель (OpenAI) и генератор контекстов
 TUTOR_PROVIDER=openai # anthropic — диалоговый преподаватель на Claude
@@ -48,6 +49,21 @@ GRADER_OUTPUT_USD_PER_MILLION=...
 WORDSBOT_BACKUP_DIR=... # необязательно: по умолчанию ~/Library/Application Support/wordsbot/backups
 ```
 
+## Ученики и доступ
+
+Доступ даёт только владелец. Новый человек нажимает Start в боте, владельцу приходит
+запрос с кнопками Approve и Decline; до одобрения бот и приложение не работают.
+То же самое из терминала:
+
+```bash
+uv run python cli.py user add anna --chat-id <telegram_chat_id>
+uv run python cli.py --user anna deck create "Моя колода"
+uv run python cli.py user block anna    # бот, приложение и напоминания отключаются сразу
+uv run python cli.py user unblock anna  # устройства нужно подключить заново
+```
+
+Приложение подключает сам ученик: `/app` в боте выдаёт одноразовый код на 10 минут.
+
 ## Команды Telegram
 
 - `/practice` — выбор колоды и длинная тренировка;
@@ -59,6 +75,7 @@ WORDSBOT_BACKUP_DIR=... # необязательно: по умолчанию ~/
 - `/stats` — компактная общая и поколодная статистика с названиями этапов;
 - `/howto` (или `/help`) — как работает алгоритм обучения, стадии и интервалы;
 - `/issues` — карточки, требующие исправления;
+- `/app` — подключить приложение для iPhone одноразовым кодом, отключить устройство;
 - `/reminders` — личное окно, дни и примерная частота умных напоминаний.
 
 В `/practice` основа тренировки — слова, срок повторения которых уже наступил.

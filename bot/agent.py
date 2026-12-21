@@ -269,7 +269,9 @@ TOOLS = [
 LANGUAGE_NAMES = {"de": "German", "en": "English", "es": "Spanish"}
 
 
-def explain_prompt(task_id: str) -> str:
+def explain_prompt(task_id: str, *, english: bool = False) -> str:
+    if english:
+        return f"Explain my last exercise result, using current_task for task_id {task_id}"
     return (
         "Объясни мой последний результат упражнения, используя current_task для task_id "
         + task_id
@@ -314,14 +316,20 @@ class TutorService:
     def model(self) -> str:
         return self.settings.claude_tutor_model if self.uses_claude else self.settings.tutor_model
 
-    def instructions(self, language: str = "de") -> str:
+    def instructions(self, language: str = "de", *, english: bool = False) -> str:
         text = INSTRUCTIONS + CLAUDE_NOTES if self.uses_claude else INSTRUCTIONS
         if language != "de":
             name = LANGUAGE_NAMES[language]
             text += (
-                f"\nThe learner is currently studying {name}. Teach {name}, still explaining in "
-                f"Russian, and propose cards only for an existing {name} deck. The German-specific "
+                f"\nThe learner is currently studying {name}. Teach {name} "
+                f"and propose cards only for an existing {name} deck. The German-specific "
                 "rules above apply only to German.\n"
+            )
+        if english:
+            text += (
+                "\nThe learner uses the English app: write every reply in simple English, whatever "
+                "language earlier turns used, unless the learner now writes in another language or "
+                "asks for one. Card translations, senses and usage contexts stay in Russian.\n"
             )
         return text
 
@@ -350,11 +358,17 @@ class TutorService:
         return str(result.final_output), usage.input_tokens, usage.output_tokens, actual
 
     async def reply(
-        self, database: db.Database, learner: dict[str, Any], text: str, *, language: str = "de"
+        self,
+        database: db.Database,
+        learner: dict[str, Any],
+        text: str,
+        *,
+        language: str = "de",
+        english: bool = False,
     ) -> TutorReply:
         if not self.available:
             raise RuntimeError("tutor model provider is not configured")
-        instructions = self.instructions(language)
+        instructions = self.instructions(language, english=english)
         usage_id = await llm.reserve(
             database,
             learner["id"],

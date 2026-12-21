@@ -14,8 +14,9 @@ A personal trainer that makes a learner *actively recall* foreign-language vocab
 at the right moments, in sessions of a few minutes, and treats the learner fairly
 when they answer with a different but valid word.
 
-Reference configuration: a Russian-speaking learner studying German. All interface
-text is in the learner's native language; everything the learner types as an answer
+Reference configuration: a Russian-speaking learner studying German. Card
+translations and situations are in the learner's native language; an app's interface,
+explanations and tutor replies are in English by default; everything the learner types as an answer
 is in the target language.
 
 Principles:
@@ -83,6 +84,7 @@ then months. One wrong answer at any stage sends it back to Relearning.
 | Government | "Which preposition and case?" | picks 1 of up to 4 pairs |
 
 - Every task makes clear which language the answer is in.
+- The learner picks der / die / das instead of typing it; for a plural, "die" is implied.
 - Recall states the required shape: with article, with preposition and case, as a
   whole phrase, in the plural.
 - Every typed task offers **Show answer and skip**.

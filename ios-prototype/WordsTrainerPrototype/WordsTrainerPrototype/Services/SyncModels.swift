@@ -3,9 +3,10 @@ import Foundation
 // MARK: - Connection Config
 
 struct ServerConnectionConfig: Codable, Equatable {
-    /// Comes from `WORDS_SERVER_ADDRESS` in Config/Local.xcconfig.
+    /// Comes from `WORDS_SERVER_ADDRESS` in Config/Local.xcconfig, with or without a scheme.
     static let defaultBaseURL: String = {
         let address = Bundle.main.object(forInfoDictionaryKey: "WordsServerAddress") as? String ?? ""
+        if address.contains("://") { return address }
         return "http://" + (address.isEmpty ? "127.0.0.1:8080" : address)
     }()
 
@@ -32,6 +33,30 @@ struct ServerConnectionConfig: Codable, Equatable {
 
     var isConfigured: Bool {
         useServerBackend && normalizedBaseURL != nil && !bearerToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}
+
+// MARK: - Pairing DTOs
+
+struct PairRequestDTO: Codable {
+    let code: String
+    let deviceName: String
+
+    enum CodingKeys: String, CodingKey {
+        case code
+        case deviceName = "device_name"
+    }
+}
+
+struct PairResponseDTO: Codable {
+    let token: String
+    let learnerId: Int
+    let learnerName: String
+
+    enum CodingKeys: String, CodingKey {
+        case token
+        case learnerId = "learner_id"
+        case learnerName = "learner_name"
     }
 }
 
@@ -255,10 +280,12 @@ struct GradeSemanticRequestDTO: Codable {
     let objective: String
     let answer: String
     let expectedAnswer: String // lets the server settle plain typos without AI
+    let visibleConstraints: [String: String] // e.g. the tense and person of a verb form
 
     enum CodingKeys: String, CodingKey {
         case prompt, options, hint, objective, answer
         case expectedAnswer = "expected_answer"
+        case visibleConstraints = "visible_constraints"
         case wordId = "word_id"
         case exerciseType = "exercise_type"
         case answerLanguage = "answer_language"

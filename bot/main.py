@@ -12,6 +12,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from vocab import db, jobs as job_store
 
 from .config import Settings, load_settings
+from .access import router as access_router
 from .agent import TutorService
 from .chat import router as chat_router
 from .context import ContextExerciseService
@@ -31,10 +32,11 @@ async def run(settings: Settings) -> None:
     bot = Bot(settings.telegram_bot_token.get_secret_value())
     dispatcher = Dispatcher()
     dispatcher.update.outer_middleware(
-        LearnerMiddleware(database, settings.allowed_chat_ids)
+        LearnerMiddleware(database, settings.owner_chat_id)
     )
     dispatcher.include_router(router)
     dispatcher.include_router(reminders_router)
+    dispatcher.include_router(access_router)
     dispatcher.include_router(chat_router)
     tutor = TutorService(settings)
     grader = TutorGraderService(settings)
@@ -96,6 +98,7 @@ async def run(settings: Settings) -> None:
                 BotCommand(command="howto", description="как работает обучение"),
                 BotCommand(command="issues", description="карточки с ошибками"),
                 BotCommand(command="reminders", description="умные напоминания"),
+                BotCommand(command="app", description="connect the iPhone app"),
                 BotCommand(command="stop", description="остановить тренировку"),
             ]
         )
@@ -106,6 +109,8 @@ async def run(settings: Settings) -> None:
             tutor=tutor,
             grader=grader,
             context_generator=context_generator,
+            app_install_url=settings.app_install_url,
+            owner_chat_id=settings.owner_chat_id,
         )
     finally:
         if scheduler.running:

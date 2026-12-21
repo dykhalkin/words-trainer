@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from html import escape
 from typing import Any
 
@@ -18,6 +19,7 @@ from .grader import TutorGraderService
 
 from .keyboards import (
     AnswerCallback,
+    ArticleCallback,
     ContextDeckCallback,
     IssuesCallback,
     PracticeDeckCallback,
@@ -30,6 +32,7 @@ from .keyboards import (
     report_kind_keyboard,
     skip_keyboard,
     answer_keyboard,
+    article_keyboard,
     confirm_word_action_keyboard,
     deck_picker_keyboard,
     grading_failure_keyboard,
@@ -131,6 +134,37 @@ async def send_task(
         await status.edit_text(task_text(task), reply_markup=markup)
     else:
         await message.answer(task_text(task), reply_markup=markup)
+
+
+ARTICLES = ("der", "die", "das")
+
+
+async def ask_article(
+    message: Message, database: db.Database, learner: dict[str, Any], task_id: str
+) -> bool:
+    """Offer der/die/das as buttons when a noun was typed without its article.
+
+    Asked for every single word, right or wrong, so the question gives nothing away.
+    """
+    word = (message.text or "").strip().rstrip(".!?,;:")
+    if not re.fullmatch(r"[A-Za-zÄÖÜäöüß-]{2,}", word):
+        return False
+    task = await scheduler.task_context(database, learner["id"], task_id)
+    if (
+        not task
+        or task["type"] != "flashcard_ru_de"
+        or task["language"] != "de"
+        or task["card"].get("kind") != "noun"
+        or task["card"].get("recall_number") == "plural"
+    ):
+        return False
+    if word.casefold() in ARTICLES:
+        await message.answer("Отправьте само слово, а артикль можно выбрать кнопкой.")
+    else:
+        await message.answer(
+            f"«{word}» — какой артикль?", reply_markup=article_keyboard(task_id)
+        )
+    return True
 
 
 async def finish_answer(
@@ -777,6 +811,42 @@ async def answer_button(
         learner,
         callback_data.task_id,
         str(options[callback_data.option]),
+        edit=True,
+        grader=grader,
+        context_generator=context_generator,
+    )
+
+
+@router.callback_query(ArticleCallback.filter())
+async def article_button(
+    callback: CallbackQuery,
+    callback_data: ArticleCallback,
+    database: db.Database,
+    learner: dict[str, Any],
+    grader: TutorGraderService | None = None,
+    context_generator: ContextExerciseService | None = None,
+) -> None:
+    if not isinstance(callback.message, Message):
+        await callback.answer()
+        return
+    context = await scheduler.task_context(database, learner["id"], callback_data.task_id)
+    word = re.match(r"«([^»]+)»", callback.message.text or "")
+    if (
+        not context
+        or context["status"] != "open"
+        or not word
+        or callback_data.article not in ARTICLES
+    ):
+        await callback.answer("Упражнение уже неактивно", show_alert=False)
+        return
+    await callback.answer()
+    await callback.message.edit_reply_markup(reply_markup=None)
+    await finish_answer(
+        callback.message,
+        database,
+        learner,
+        callback_data.task_id,
+        f"{callback_data.article} {word[1]}",
         edit=True,
         grader=grader,
         context_generator=context_generator,

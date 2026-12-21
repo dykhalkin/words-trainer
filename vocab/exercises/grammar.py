@@ -16,6 +16,7 @@ from .base import (
     check_text,
     display_lemma,
     display_rection,
+    plural_variants,
     verb_prep_answer_variants,
 )
 
@@ -73,7 +74,7 @@ def _noun_task(word: Noun, rng: random.Random):
         expected = {
             "sub": "plural",
             "answer": word.plural_full,
-            "accepted": [word.plural_full],
+            "accepted": plural_variants(word.plural_full),
         }
     return payload, expected
 

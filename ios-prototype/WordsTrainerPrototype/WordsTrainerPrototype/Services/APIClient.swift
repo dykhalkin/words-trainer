@@ -4,6 +4,8 @@ enum APIClientError: LocalizedError {
     case notConfigured
     case invalidURL
     case unauthorized
+    case invalidCode
+    case tooManyRequests
     case aiUnavailable(String)
     case httpError(Int, String)
     case networkUnavailable(String)
@@ -12,7 +14,9 @@ enum APIClientError: LocalizedError {
         switch self {
         case .notConfigured: return "Server connection is not configured."
         case .invalidURL: return "Invalid server URL."
-        case .unauthorized: return "Invalid Bearer token (401 Unauthorized)."
+        case .unauthorized: return "This device is not connected. Get a new code in the Telegram bot: /app."
+        case .invalidCode: return "This code is wrong or has expired. Get a new one in the bot: /app."
+        case .tooManyRequests: return "Too many attempts. Try again in 10 minutes."
         case .aiUnavailable(let detail): return detail
         case .httpError(let code, let detail): return "Server error (\(code)): \(detail)"
         case .networkUnavailable(let detail): return "Offline: \(detail)"
@@ -61,6 +65,23 @@ final class APIClient {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let data = try await perform(request)
         return try JSONDecoder().decode(HealthResponseDTO.self, from: data)
+    }
+
+    /// Swaps a one-time code from the Telegram bot for this device's own token.
+    func pair(code: String, deviceName: String, config: ServerConnectionConfig) async throws -> PairResponseDTO {
+        guard let base = config.normalizedBaseURL,
+              let url = URL(string: base.absoluteString + "/api/v1/pair") else {
+            throw APIClientError.invalidURL
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(PairRequestDTO(code: code, deviceName: deviceName))
+        do {
+            return try JSONDecoder().decode(PairResponseDTO.self, from: try await perform(request))
+        } catch APIClientError.unauthorized {
+            throw APIClientError.invalidCode
+        }
     }
 
     func fetchBootstrap(config: ServerConnectionConfig) async throws -> BootstrapResponseDTO {
@@ -130,6 +151,8 @@ final class APIClient {
             return data
         case 401:
             throw APIClientError.unauthorized
+        case 429:
+            throw APIClientError.tooManyRequests
         case 503:
             let detail = String(data: data, encoding: .utf8) ?? "AI grading unavailable"
             throw APIClientError.aiUnavailable(detail)

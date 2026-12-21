@@ -761,7 +761,7 @@ final class AppStore {
                 promptTitle: "What is the plural form?",
                 promptMain: card.visibleForm,
                 situationHint: card.translation,
-                shapeHint: "Full plural with «die»",
+                shapeHint: "Plural · «die» is added for you",
                 grammarMetaPrimary: "Singular → Plural",
                 grammarMetaSecondary: card.translation,
                 answerLanguage: card.language,
@@ -2085,7 +2085,7 @@ final class AppStore {
             return Exercise(
                 id: UUID(), card: card, type: .nounPlural,
                 promptTitle: "What is the plural form?", promptMain: card.visibleForm,
-                situationHint: card.translation, shapeHint: "Full plural with «die»",
+                situationHint: card.translation, shapeHint: "Plural · «die» is added for you",
                 grammarMetaPrimary: "Singular → Plural", grammarMetaSecondary: card.translation,
                 answerLanguage: card.language, options: [],
                 expectedAnswer: plural, acceptedExactForms: [plural]
@@ -2154,6 +2154,31 @@ final class AppStore {
         } catch {
             return .failure(error)
         }
+    }
+
+    /// Connects this device with a one-time code from the Telegram bot.
+    @MainActor
+    func connect(code: String, deviceName: String, config: ServerConnectionConfig) async throws {
+        let paired = try await apiClient.pair(code: code, deviceName: deviceName, config: config)
+        if cacheStore.loadBootstrapCache()?.payload.learner.id != paired.learnerId {
+            // Another learner's words and unsent answers must not mix with this account.
+            cacheStore.clearBootstrapCache()
+            outbox = OfflineOutbox()
+            cacheStore.saveOutbox(outbox)
+            decks = []
+            cards = []
+            reports = []
+            serverStatsOverall = nil
+            serverStatsByDeck = [:]
+            weeklyActivityByLanguage = [:]
+            selectedDeckIdByLanguage = [.de: nil, .en: nil, .es: nil]
+        }
+        var connected = config
+        connected.useServerBackend = true
+        connected.bearerToken = paired.token
+        saveServerConfig(connected, autoSync: false)
+        learnerName = paired.learnerName
+        await syncWithServer()
     }
 
     func saveServerConfig(_ newConfig: ServerConnectionConfig, autoSync: Bool = true) {
@@ -2317,7 +2342,10 @@ final class AppStore {
             responseMode: exercise.type.isChoice ? "choice" : "free_text",
             objective: "recall",
             answer: answer,
-            expectedAnswer: exercise.expectedAnswer
+            expectedAnswer: exercise.expectedAnswer,
+            visibleConstraints: exercise.type == .verbForm
+                ? ["tense": exercise.grammarMetaPrimary, "person": exercise.grammarMetaSecondary].compactMapValues { $0 }
+                : [:]
         )
 
         do {

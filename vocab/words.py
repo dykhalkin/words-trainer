@@ -184,6 +184,14 @@ async def list_users(database: db.Database) -> list[dict[str, Any]]:
         return await db.fetch_all(conn, "SELECT * FROM users ORDER BY id")
 
 
+async def list_active_users(database: db.Database) -> list[dict[str, Any]]:
+    """Learners who may receive messages: everyone who is not blocked."""
+    async with database.connection() as conn:
+        return await db.fetch_all(
+            conn, "SELECT * FROM users WHERE blocked_at IS NULL ORDER BY id"
+        )
+
+
 async def create_deck(
     database: db.Database, user_id: int, language: str, name: str
 ) -> dict[str, Any]:

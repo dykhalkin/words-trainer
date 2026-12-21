@@ -1,5 +1,6 @@
 // Copy to Local.xcconfig and fill in.
 // Apple Developer team ID, needed to install the app on a real device.
 DEVELOPMENT_TEAM = YOUR_TEAM_ID
-// Host and port of your vocabulary server. Leave out "http://": "//" starts a comment here.
+// Host and port of your vocabulary server, reached over http. "//" starts a comment here, so
+// write a public https address as https:/$()/example.ts.net:8443
 WORDS_SERVER_ADDRESS = 192.168.0.10:8080

@@ -98,14 +98,8 @@ class Settings(TutorProviderSettings):
         default=None, alias="GRADER_OUTPUT_USD_PER_MILLION", ge=0
     )
     log_path: Path = Field(default=Path("~/Library/Logs/wordsbot/bot.log"), alias="BOT_LOG_PATH")
+    app_install_url: str | None = Field(default=None, alias="APP_INSTALL_URL")
     push_check_seconds: int = Field(default=60, alias="PUSH_CHECK_SECONDS", ge=30)
-
-    @property
-    def allowed_chat_ids(self) -> frozenset[int]:
-        values = {self.owner_chat_id}
-        if self.spouse_chat_id is not None:
-            values.add(self.spouse_chat_id)
-        return frozenset(values)
 
     def prices_for(self, role: str) -> tuple[float, float]:
         if role not in {"tutor", "curator", "grader"}:

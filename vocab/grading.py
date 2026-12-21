@@ -99,7 +99,9 @@ def answer_hash(answer: str) -> str:
     return hashlib.sha256(answer.encode("utf-8")).hexdigest()
 
 
-def spelling_correction_note(answer: str, corrected: str | None) -> str | None:
+def spelling_correction_note(
+    answer: str, corrected: str | None, *, english: bool = False
+) -> str | None:
     """Describe an explicit single-letter correction without inventing a language rule."""
     original, replacement = answer.strip(), (corrected or "").strip()
     if len(original) != len(replacement):
@@ -111,7 +113,13 @@ def spelling_correction_note(answer: str, corrected: str | None) -> str | None:
     if not (before.isalpha() and after.isalpha()):
         return None
     if {"ä": "a", "ö": "o", "ü": "u"}.get(before.casefold()) == after.casefold():
-        return f"Здесь пишется {after}, без умлаута."
+        return (
+            f"It is {after} here, without an umlaut."
+            if english
+            else f"Здесь пишется {after}, без умлаута."
+        )
+    if english:
+        return f"Correction: “{before}” → “{after}”."
     return f"Исправление: «{before}» → «{after}»."
 
 

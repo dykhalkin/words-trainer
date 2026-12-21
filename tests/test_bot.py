@@ -4,7 +4,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 from aiogram.types import Chat, Message, Update, User
 
@@ -32,6 +32,9 @@ from bot.presentation import (
     verdict_text,
     youglish_query,
 )
+from vocab import access, words
+
+from .support import temporary_database
 
 
 class BotPresentationTests(unittest.TestCase):
@@ -361,7 +364,7 @@ class ConfigTests(unittest.TestCase):
             try:
                 os.environ["WORDSBOT_ENV_FILE"] = str(env_path)
                 settings = load_settings()
-                self.assertEqual(settings.allowed_chat_ids, frozenset({101}))
+                self.assertEqual(settings.owner_chat_id, 101)
                 self.assertEqual(settings.telegram_bot_token.get_secret_value(), "test-token")
             finally:
                 for name in names:
@@ -390,24 +393,47 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(overridden.prices_for("tutor"), (9.0, 6.0))
 
 
-class AllowlistTests(unittest.IsolatedAsyncioTestCase):
-    async def test_foreign_private_update_is_dropped_without_database_read(self) -> None:
-        database = AsyncMock()
-        middleware = LearnerMiddleware(database, frozenset({101}))
-        handler = AsyncMock()
+class AccessTests(unittest.IsolatedAsyncioTestCase):
+    @staticmethod
+    def update(chat_id: int, chat_type: str = "private") -> Update:
         message = Message(
             message_id=1,
             date=0,
-            chat=Chat(id=202, type="private"),
-            from_user=User(id=202, is_bot=False, first_name="X"),
+            chat=Chat(id=chat_id, type=chat_type),
+            from_user=User(id=chat_id, is_bot=False, first_name="X"),
             text="hello",
         )
-        update = Update(update_id=1, message=message)
-        self.assertEqual(update_chat(update), (202, "private"))
-        result = await middleware(handler, update, {})
-        self.assertIsNone(result)
+        return Update(update_id=1, message=message)
+
+    async def test_only_registered_unblocked_private_chats_reach_the_bot(self) -> None:
+        async with temporary_database() as database:
+            user = await words.bootstrap_user(database, name="anna", chat_id=101)
+            middleware = LearnerMiddleware(database, 101)
+            handler = AsyncMock()
+
+            await middleware(handler, self.update(202), {})
+            await middleware(handler, self.update(user["id"]), {})  # an internal ID is no chat ID
+            await middleware(handler, self.update(101, "group"), {})
+            handler.assert_not_awaited()
+
+            data: dict = {}
+            await middleware(handler, self.update(101), data)
+            handler.assert_awaited_once()
+            self.assertEqual(data["learner"]["name"], "anna")
+
+            await access.set_blocked(database, user["id"], True)
+            await middleware(handler, self.update(101), {})
+            handler.assert_awaited_once()
+            self.assertEqual(await words.list_active_users(database), [])
+
+    async def test_strangers_are_not_told_about_a_storage_failure(self) -> None:
+        database = Mock()
+        database.connection.side_effect = RuntimeError("down")
+        bot = AsyncMock()
+        handler = AsyncMock()
+        await LearnerMiddleware(database, 101)(handler, self.update(202), {"bot": bot})
+        bot.send_message.assert_not_awaited()
         handler.assert_not_awaited()
-        database.connection.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -20,6 +20,7 @@ from .base import (
     GeneratedExercise,
     check_text,
     display_lemma,
+    plural_variants,
     reflexive_verb_variants,
     verb_prep_answer_variants,
 )
@@ -93,6 +94,8 @@ class RuDe:
             )
         elif isinstance(word, Phrase):
             expected["phrase_type"] = word.phrase_type
+        elif isinstance(word, Noun):
+            expected["plural"] = word.recall_number == "plural"
         return GeneratedExercise(
             payload, expected, "free_text", context.language, "tutor_on_mismatch"
         )
@@ -105,6 +108,8 @@ class RuDe:
             expected.get("reflexive") or lemma.casefold().startswith("sich ")
         ):
             accepted = reflexive_verb_variants(lemma)
+        elif expected.get("plural"):
+            accepted = plural_variants(lemma)
         elif expected.get("kind") == "verb_prep":
             if expected.get("preposition") is not None and expected.get("case"):
                 accepted += verb_prep_answer_variants(

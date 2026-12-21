@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from vocab import db, issues, jobs, reminders, scheduler, statistics, storage, words
+from vocab import access, db, issues, jobs, reminders, scheduler, statistics, storage, words
 
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("WORDS_DATA", ROOT / "data"))
@@ -67,6 +67,22 @@ async def command_user(database: db.Database, args: argparse.Namespace) -> Any:
         return {"users": created, "spouse_pending": not bool(spouse_chat_id)}
     if args.action == "list":
         return await words.list_users(database)
+    if args.action == "add":
+        for user in await words.list_users(database):
+            if user["name"].casefold() == args.name.casefold() or user["chat_id"] == args.chat_id:
+                raise ValueError(f"this name or chat already belongs to user {user['name']}")
+        added = await words.bootstrap_user(
+            database,
+            name=args.name,
+            chat_id=args.chat_id,
+            timezone=args.timezone,
+            llm_monthly_cap_usd=args.llm_cap,
+        )
+        await access.drop_request(database, args.chat_id)
+        return added
+    if args.action in {"block", "unblock"}:
+        target = await require_user(database, args.name)
+        return await access.set_blocked(database, target["id"], args.action == "block")
     user = await require_user(database, args.user)
     updates = {
         key: value
@@ -302,6 +318,13 @@ def build_parser() -> argparse.ArgumentParser:
     bootstrap.add_argument("--timezone", default="Europe/Berlin")
     bootstrap.add_argument("--llm-cap", type=float, default=20.0)
     user_sub.add_parser("list")
+    add = user_sub.add_parser("add")
+    add.add_argument("name")
+    add.add_argument("--chat-id", type=int, required=True)
+    add.add_argument("--timezone", default="Europe/Berlin")
+    add.add_argument("--llm-cap", type=float, default=20.0)
+    for action in ("block", "unblock"):
+        user_sub.add_parser(action).add_argument("name")
     settings = user_sub.add_parser("settings")
     settings.add_argument("--timezone")
     settings.add_argument("--daily-new-limit", type=int)
