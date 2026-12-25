@@ -228,6 +228,9 @@ Rules:
 - A task without options tells the learner to type the answer and offers
   **Show answer and skip**.
 - Every task states or implies the language of the answer.
+- While the learner types an answer, an app opens the keyboard of the answer's language and
+  shows no word suggestions, autocorrection or spell check. If the device does not have that
+  keyboard, the app says how to add it. Chat with the tutor keeps the learner's own keyboard.
 - The learner never has to type an article. For a singular noun recall the product offers
   der / die / das as actions next to the typed noun, and a missing article is asked for
   instead of being graded. The question does not reveal whether the noun itself is right.

@@ -3,6 +3,15 @@
 What changed in each version of AiLang, newest first. Versions follow [SemVer](https://semver.org).
 `scripts/testflight.sh` sends the entry of the version it uploads to TestFlight as "What to Test".
 
+## 0.4.1 — 2026-12-25
+
+Changed
+- Answers open with the keyboard of the language you are learning, such as German. If iOS does not have that keyboard yet, the app tells you where to add it.
+- No word suggestions, autocorrect or spell check while you answer.
+
+Fixed
+- “Pick the article” no longer disappears when you press Return right after typing a noun.
+
 ## 0.4.0 — 2026-12-22
 
 New

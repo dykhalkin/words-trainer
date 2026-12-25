@@ -321,11 +321,15 @@ struct ContextSessionView: View {
                     .surfaceCard(padding: 18)
 
                     VStack(spacing: 10) {
-                        TextField("Reply in \(session.language.displayName)…", text: $responseText, axis: .vertical)
-                            .lineLimit(3...6)
+                        AnswerField(
+                            placeholder: "Reply in \(session.language.displayName)…", language: session.language,
+                            text: $responseText, minLines: 3
+                        )
                             .padding(14)
                             .background(Color(.secondarySystemGroupedBackground))
                             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                        MissingKeyboardTip(language: session.language)
 
                         Button {
                             store.submitContextAnswer(responseText)

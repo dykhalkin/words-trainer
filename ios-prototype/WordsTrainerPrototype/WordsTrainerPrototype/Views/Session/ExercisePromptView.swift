@@ -10,7 +10,6 @@ struct ExercisePromptView: View {
     @State private var pickedArticle: String?
     /// The learner sent a noun without an article: picking one now sends the answer.
     @State private var isWaitingForArticle = false
-    @FocusState private var isInputFocused: Bool
 
     private static let articles = ["der", "die", "das"]
 
@@ -32,12 +31,7 @@ struct ExercisePromptView: View {
                 typedInputSection
             }
         }
-        .onAppear {
-            typedAnswer = ""
-            if !exercise.type.isChoice {
-                isInputFocused = true
-            }
-        }
+        .onAppear { typedAnswer = "" }
     }
 
     // MARK: - Prompt Card (Tailored per Exercise Type)
@@ -528,15 +522,10 @@ struct ExercisePromptView: View {
                         .font(.body.weight(.semibold))
                         .foregroundStyle(.secondary)
                 }
-                TextField(typedPlaceholder, text: $typedAnswer)
-                    .textFieldStyle(.plain)
-                    .font(.body)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .focused($isInputFocused)
-                    .submitLabel(.send)
-                    .onSubmit(submitTyped)
-                    .onChange(of: typedAnswer) { isWaitingForArticle = false }
+                AnswerField(
+                    placeholder: typedPlaceholder, language: lang, text: typedText,
+                    isFocusedAtStart: true, onSubmit: submitTyped
+                )
 
                 Button(action: submitTyped) {
                     Image(systemName: "arrow.up.circle.fill")
@@ -550,6 +539,8 @@ struct ExercisePromptView: View {
             .background(Color(.secondarySystemGroupedBackground))
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
+            MissingKeyboardTip(language: lang)
+
             Button {
                 store.skipCurrentExercise()
             } label: {
@@ -560,6 +551,12 @@ struct ExercisePromptView: View {
             }
             .disabled(session.isCheckingAnswer)
         }
+    }
+
+    /// Editing withdraws the question about the article. Not in onChange: that runs after a quick
+    /// Return and would withdraw the question it has just asked.
+    private var typedText: Binding<String> {
+        Binding(get: { typedAnswer }, set: { typedAnswer = $0; isWaitingForArticle = false })
     }
 
     private var typedPlaceholder: String {
