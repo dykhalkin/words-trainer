@@ -18,7 +18,8 @@ from starlette.routing import Route
 
 from bot.agent import TutorService, explain_prompt
 from bot.grader import TutorGraderService
-from vocab import access, db, grading, issues, llm, quick_check, scheduler, srs, statistics, words
+from bot.talk import CallRunning, TalkService
+from vocab import access, choices, db, grading, issues, llm, quick_check, scheduler, srs, statistics, talk, tutor_review, words
 
 from .config import ApiSettings, load_api_settings
 from .limits import RequestLimits
@@ -28,6 +29,7 @@ from .serializers import (
     serialize_deck,
     serialize_proposal,
     serialize_report,
+    serialize_talk,
 )
 
 logger = logging.getLogger(__name__)
@@ -73,6 +75,10 @@ class PairRequest(BaseModel):
 
 class ResolveProposalRequest(BaseModel):
     accept: bool
+
+
+class PrivacyRequest(BaseModel):
+    tutor_review: bool
 
 
 class SyncReviewEvent(BaseModel):
@@ -182,12 +188,14 @@ def create_app(
     database: db.Database | None = None,
     grader: TutorGraderService | None = None,
     tutor: TutorService | None = None,
+    voice: TalkService | None = None,
 ) -> Starlette:
     cfg = settings or load_api_settings()
     owns_db = database is None
     database_instance = database or db.Database(cfg.database_url)
     grader_instance = grader or TutorGraderService(cfg)  # type: ignore[arg-type]
     tutor_instance = tutor or TutorService(cfg)  # type: ignore[arg-type]
+    voice_instance = voice or TalkService(cfg)
 
     @asynccontextmanager
     async def lifespan(_app: Starlette):
@@ -271,6 +279,10 @@ def create_app(
                    ORDER BY w.deck_id, w.id""",
                 (user_id,),
             )
+            prepared = await choices.load(
+                conn,
+                [choices.card_key(str(row["language"]), db.word_from_row(row)) for row in card_rows],
+            )
 
         overall_stats = await statistics.stats(database_instance, user_id, days=7, now=now)
         per_deck_stats = await statistics.deck_stats(database_instance, user_id, days=7, now=now)
@@ -285,9 +297,14 @@ def create_app(
                     "timezone": str(learner["timezone"]),
                     "ai_grading_available": grader_instance.available,
                     "tutor_available": tutor_instance.available,
+                    "tutor_review": learner["tutor_review_since"] is not None,
+                    "talk_available": voice_instance.available
+                    and learner["talk_minutes_per_day"] > 0,
                 },
                 "decks": [serialize_deck(row) for row in deck_rows],
-                "cards": [serialize_card(row, now=now) for row in card_rows],
+                "cards": [
+                    serialize_card(row, now=now, prepared=prepared) for row in card_rows
+                ],
                 "stats": {
                     "overall": overall_stats,
                     "by_deck": {
@@ -489,6 +506,79 @@ def create_app(
                 "already_existed": result["collisions"],
             }
         )
+
+    async def talk_lesson(request: Request) -> JSONResponse:
+        """Today's voice lesson and the live minutes left."""
+        learner = await _authenticate(request, database_instance, cfg)
+        if not learner:
+            return _unauthorized()
+        if not voice_instance.available:
+            return JSONResponse({"error": "talk_unavailable"}, status_code=503)
+        user_id = int(learner["id"])
+        await voice_instance.settle(database_instance, user_id)
+        lesson = await talk.prepare(database_instance, user_id)
+        return JSONResponse(
+            {
+                "seconds_left": await talk.seconds_left(database_instance, user_id),
+                "minutes_per_day": learner["talk_minutes_per_day"],
+                "waiting_for_result": await talk.without_result(database_instance, user_id),
+                "lesson": serialize_talk(lesson) if lesson else None,
+            }
+        )
+
+    async def talk_start(request: Request) -> JSONResponse:
+        learner = await _authenticate(request, database_instance, cfg)
+        if not learner:
+            return _unauthorized()
+        if not voice_instance.available:
+            return JSONResponse({"error": "talk_unavailable"}, status_code=503)
+        try:
+            call = await voice_instance.start(
+                database_instance, int(learner["id"]), request.path_params["lesson_id"]
+            )
+        except talk.LimitReached:
+            return JSONResponse({"error": "daily_limit"}, status_code=409)
+        except Exception:
+            logger.exception("voice call could not be opened")
+            return JSONResponse({"error": "talk_unavailable"}, status_code=503)
+        if call is None:
+            return JSONResponse({"error": "lesson_not_found"}, status_code=404)
+        return JSONResponse(call)
+
+    async def talk_finish(request: Request) -> JSONResponse:
+        """Poll until the result is ready; the call needs a moment to be processed."""
+        learner = await _authenticate(request, database_instance, cfg)
+        if not learner:
+            return _unauthorized()
+        if not voice_instance.available:
+            return JSONResponse({"error": "talk_unavailable"}, status_code=503)
+        try:
+            lesson = await voice_instance.finish(
+                database_instance, learner, request.path_params["lesson_id"]
+            )
+        except CallRunning:
+            return JSONResponse({"status": "processing"}, status_code=202)
+        except llm.BudgetExceeded:
+            return JSONResponse({"error": "budget_exceeded"}, status_code=503)
+        except Exception:
+            logger.exception("voice lesson could not be reviewed")
+            return JSONResponse({"error": "review_unavailable"}, status_code=503)
+        if lesson is None:
+            return JSONResponse({"error": "lesson_not_found"}, status_code=404)
+        return JSONResponse(serialize_talk(lesson))
+
+    async def privacy(request: Request) -> JSONResponse:
+        learner = await _authenticate(request, database_instance, cfg)
+        if not learner:
+            return _unauthorized()
+        try:
+            payload = PrivacyRequest.model_validate(await request.json())
+        except (ValidationError, ValueError) as exc:
+            return JSONResponse({"error": "invalid_request", "detail": str(exc)}, status_code=422)
+        since = await tutor_review.set_permission(
+            database_instance, int(learner["id"]), payload.tutor_review
+        )
+        return JSONResponse({"tutor_review": since is not None})
 
     async def sync_reviews(request: Request) -> JSONResponse:
         learner = await _authenticate(request, database_instance, cfg)
@@ -699,6 +789,10 @@ def create_app(
         Route("/api/v1/grade-semantic", grade_semantic, methods=["POST"]),
         Route("/api/v1/tutor/messages", tutor_message, methods=["POST"]),
         Route("/api/v1/tutor/proposals/{pending_id}", resolve_proposal, methods=["POST"]),
+        Route("/api/v1/talk", talk_lesson, methods=["GET"]),
+        Route("/api/v1/talk/{lesson_id}/start", talk_start, methods=["POST"]),
+        Route("/api/v1/talk/{lesson_id}/finish", talk_finish, methods=["POST"]),
+        Route("/api/v1/privacy", privacy, methods=["POST"]),
         Route("/api/v1/sync/reviews", sync_reviews, methods=["POST"]),
     ]
     return Starlette(

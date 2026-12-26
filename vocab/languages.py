@@ -32,6 +32,7 @@ GERMAN = LanguageSpec(
     exercise_types=(
         "choice",
         "choice_ru_de",
+        "gap_choice",
         "flashcard_ru_de",
         "cloze",
         "grammar",
@@ -45,6 +46,7 @@ FALLBACK = LanguageSpec(
     exercise_types=(
         "choice",
         "choice_ru_de",
+        "gap_choice",
         "flashcard_ru_de",
         "phrase_cloze",
         "phrase_context",
@@ -52,6 +54,7 @@ FALLBACK = LanguageSpec(
 )
 REGISTRY = {"de": GERMAN}
 
+LANGUAGE_NAMES = {"de": "German", "en": "English", "es": "Spanish"}
 LANGUAGE_ALIASES = {
     "de": "de",
     "deutsch": "de",

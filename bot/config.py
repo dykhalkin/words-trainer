@@ -51,6 +51,13 @@ class TutorProviderSettings(BaseSettings):
     )
     claude_grader_model: str = Field(default="claude-sonnet-5-6", alias="CLAUDE_GRADER_MODEL")
 
+    # Live voice lessons in the app; "cli.py tutor talk-agent" creates the agent.
+    elevenlabs_api_key: SecretStr | None = Field(default=None, alias="ELEVENLABS_API_KEY")
+    elevenlabs_agent_id: str | None = Field(default=None, alias="ELEVENLABS_AGENT_ID")
+    elevenlabs_base_url: str = Field(
+        default="https://api.elevenlabs.io", alias="ELEVENLABS_BASE_URL"
+    )
+
     @field_validator("claude_tutor_model", "claude_grader_model")
     @classmethod
     def claude_model_has_known_price(cls, value: str) -> str:
@@ -98,6 +105,8 @@ class Settings(TutorProviderSettings):
         default=None, alias="GRADER_OUTPUT_USD_PER_MILLION", ge=0
     )
     log_path: Path = Field(default=Path("~/Library/Logs/wordsbot/bot.log"), alias="BOT_LOG_PATH")
+    # Prepares multiple-choice questions on the owner's ChatGPT subscription; off when empty.
+    codex_path: str | None = Field(default=None, alias="CODEX_PATH")
     app_install_url: str | None = Field(default=None, alias="APP_INSTALL_URL")
     push_check_seconds: int = Field(default=60, alias="PUSH_CHECK_SECONDS", ge=30)
 

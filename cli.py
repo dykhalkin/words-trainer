@@ -7,10 +7,13 @@ import argparse
 import asyncio
 import json
 import os
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from vocab import access, db, issues, jobs, reminders, scheduler, statistics, storage, words
+from vocab import (
+    access, db, issues, jobs, reminders, scheduler, statistics, storage, tutor_review, words,
+)
 
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("WORDS_DATA", ROOT / "data"))
@@ -90,6 +93,7 @@ async def command_user(database: db.Database, args: argparse.Namespace) -> Any:
             "timezone": args.timezone,
             "daily_new_limit": args.daily_new_limit,
             "llm_monthly_cap_usd": args.llm_cap,
+            "talk_minutes_per_day": args.talk_minutes,
         }.items()
         if value is not None
     }
@@ -215,6 +219,52 @@ async def command_disposition(database: db.Database, args: argparse.Namespace) -
     )
 
 
+def setting(name: str) -> str:
+    from dotenv import dotenv_values
+
+    from bot.config import DEFAULT_ENV_FILE
+
+    value = os.environ.get(name) or dotenv_values(DEFAULT_ENV_FILE).get(name)
+    if not value:
+        raise ValueError(f"{name} is not set")
+    return value
+
+
+async def command_tutor(database: db.Database, args: argparse.Namespace) -> Any:
+    if args.action == "export":
+        found = await tutor_review.export(database, days=args.days)
+        return {"conversations": found, "open_findings": [
+            row for row in await tutor_review.list_findings(database) if not row["fixed_in"]
+        ]}
+    if args.action == "findings":
+        return {"findings": await tutor_review.list_findings(database)}
+    if args.action == "finding":
+        return await tutor_review.record_finding(
+            database, pattern=args.pattern, description=args.description, version=args.version
+        )
+    if args.action == "fixed":
+        return await tutor_review.mark_fixed(
+            database, pattern=args.pattern, version=args.version
+        )
+    if args.action == "talk-agent":
+        from bot.config import load_settings
+        from bot.talk import TalkService
+
+        return {"ELEVENLABS_AGENT_ID": await TalkService(load_settings()).set_up_agent()}
+    user = await require_user(database, args.user)
+    if args.action == "allow-own":
+        # Everyone else decides for themselves, in the bot or the app.
+        if user["chat_id"] != int(setting("OWNER_CHAT_ID")):
+            raise PermissionError("only the owner's own conversations can be allowed here")
+        since = datetime.fromisoformat(args.since).astimezone()
+        return {"since": await tutor_review.set_permission(database, user["id"], True, since=since)}
+    from bot.voice_import import import_conversations
+
+    return await import_conversations(
+        database, user, api_key=setting("ELEVENLABS_API_KEY"), agent_id=args.agent
+    )
+
+
 async def run(args: argparse.Namespace) -> int:
     database = db.Database(args.database_url)
     try:
@@ -289,6 +339,8 @@ async def run(args: argparse.Namespace) -> int:
                 result = await jobs.set_enabled(
                     database, args.name, args.action == "enable"
                 )
+        elif args.command == "tutor":
+            result = await command_tutor(database, args)
         elif args.command in {"propose-words", "confirm-pending", "reject-pending"}:
             result = await command_pending(database, args)
         else:
@@ -329,6 +381,7 @@ def build_parser() -> argparse.ArgumentParser:
     settings.add_argument("--timezone")
     settings.add_argument("--daily-new-limit", type=int)
     settings.add_argument("--llm-cap", type=float)
+    settings.add_argument("--talk-minutes", type=int, help="live voice minutes a day, 0 to 60")
 
     deck = sub.add_parser("deck")
     deck_sub = deck.add_subparsers(dest="action", required=True)
@@ -390,6 +443,20 @@ def build_parser() -> argparse.ArgumentParser:
     runs = job_sub.add_parser("runs")
     runs.add_argument("--name", choices=jobs.JOB_NAMES)
     runs.add_argument("--limit", type=int, default=50)
+
+    tutor = sub.add_parser("tutor", help="review tutor conversations")
+    tutor_sub = tutor.add_subparsers(dest="action", required=True)
+    tutor_sub.add_parser("export").add_argument("--days", type=int, default=7)
+    tutor_sub.add_parser("findings")
+    tutor_sub.add_parser("talk-agent", help="create or update the ElevenLabs agent for Talk")
+    finding = tutor_sub.add_parser("finding")
+    fixed = tutor_sub.add_parser("fixed")
+    for item in (finding, fixed):
+        item.add_argument("--pattern", required=True, help="short name, e.g. two-questions")
+        item.add_argument("--version", required=True, help="tutor version")
+    finding.add_argument("--description", required=True, help="no quotes from learners")
+    tutor_sub.add_parser("allow-own").add_argument("--since", required=True)
+    tutor_sub.add_parser("import-voice").add_argument("--agent", required=True)
 
     propose = sub.add_parser("propose-words")
     propose.add_argument("--language", default="de")

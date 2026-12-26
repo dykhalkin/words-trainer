@@ -14,12 +14,15 @@ from .base import (
     CheckResult,
     GeneratedExercise,
     check_text,
+    display_case,
     display_lemma,
     display_rection,
     plural_variants,
     verb_prep_answer_variants,
 )
 
+# With these the case alone changes the meaning, so the other case is the real trap.
+TWO_WAY_PREPOSITIONS = {"an", "auf", "in", "über", "unter", "vor", "hinter", "neben", "zwischen"}
 TENSE_NAMES = {"praesens": "Präsens", "perfekt": "Perfekt", "praeteritum": "Präteritum"}
 
 
@@ -121,7 +124,12 @@ async def _prep_task(
         for w in others
         if isinstance(w, VerbPrep)
     } - {answer}
-    options = rng.sample(sorted(pool), k=min(3, len(pool))) + [answer]
+    options = [answer]
+    other_case = {"Akk": "Dat", "Dat": "Akk"}.get(display_case(word.case))
+    if normalize_preposition(word.preposition).casefold() in TWO_WAY_PREPOSITIONS and other_case:
+        options.append(display_rection(word.preposition, other_case))
+        pool.discard(options[-1])
+    options += rng.sample(sorted(pool), k=min(4 - len(options), len(pool)))
     rng.shuffle(options)
     payload = {
         "prompt": f"«{word.verb}» ({word.translation}): " + ("какой предлог и падеж?" if normalize_preposition(word.preposition) else "какой падеж дополнения? Предлог не нужен."),

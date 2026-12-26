@@ -72,7 +72,7 @@ struct ExercisePromptView: View {
 
             // Exercise-specific body
             switch exercise.type {
-            case .cloze, .phraseCloze:
+            case .cloze, .phraseCloze, .gapChoice:
                 clozePromptBody
             case .verbForm:
                 verbFormPromptBody
@@ -327,7 +327,7 @@ struct ExercisePromptView: View {
         switch exercise.type {
         case .recognitionTargetToNative, .recognitionNativeToTarget: return "list.bullet"
         case .recall: return "brain.head.profile"
-        case .cloze: return "rectangle.and.pencil.and.ellipsis"
+        case .cloze, .gapChoice: return "rectangle.and.pencil.and.ellipsis"
         case .phraseCloze: return "text.quote"
         case .nounArticle: return "tag"
         case .nounPlural: return "square.stack.3d.up"
@@ -338,7 +338,7 @@ struct ExercisePromptView: View {
 
     private var exerciseTypeTint: Color {
         switch exercise.type {
-        case .cloze, .phraseCloze: return .indigo
+        case .cloze, .phraseCloze, .gapChoice: return .indigo
         case .verbForm: return .purple
         case .nounArticle, .nounPlural: return .teal
         case .government: return .blue

@@ -2,16 +2,20 @@
 from __future__ import annotations
 
 from psycopg.types.json import Jsonb
-from . import db, words
+from . import choices, db, words
 from .languages import normalize_lemma
 from .quality import preflight
+
+# Tasks whose question may come from a prepared set; the app reports without naming the task.
+CHOICE_TASKS = {'choice', 'gap_choice', 'recognition', 'ios_report'}
+
 
 async def report(database, user_id: int, task_id: str, category: str):
     if category not in {'card', 'exercise', 'grading'}:
         raise ValueError('unknown report category')
     async with database.connection() as conn:
         async with conn.transaction():
-            row = await db.fetch_one(conn, '''SELECT t.*, w.card FROM tasks t
+            row = await db.fetch_one(conn, '''SELECT t.*, w.card, w.language, w.kind, w.deck_id FROM tasks t
                 JOIN words w ON w.id=t.word_id WHERE t.id=%s AND t.user_id=%s
                 AND t.status='answered' FOR UPDATE OF w''', (task_id, user_id))
             if not row:
@@ -24,6 +28,8 @@ async def report(database, user_id: int, task_id: str, category: str):
                 DO UPDATE SET category=issue_reports.category RETURNING *''',
                 (user_id,row['word_id'],category,Jsonb(row['card']),task_id))
             issue = await result.fetchone()
+            if category == 'exercise' and row['type'] in CHOICE_TASKS:
+                await choices.discard(conn, row['language'], db.word_from_row({**row, 'id': row['word_id']}))
             if issue['category'] == 'card':
                 await conn.execute('''UPDATE words SET card_status='needs_fix',needs_fix_at=now(),
                     needs_fix_task_id=%s,needs_fix_reason=%s

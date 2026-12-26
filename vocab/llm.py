@@ -77,11 +77,19 @@ async def release(database: db.Database, usage_id: int) -> None:
         )
 
 
-async def append_chat(database: db.Database, user_id: int, role: str, content: str) -> None:
+async def append_chat(
+    database: db.Database,
+    user_id: int,
+    role: str,
+    content: str,
+    *,
+    prompt_version: str | None = None,
+) -> None:
     async with database.connection() as conn:
         await conn.execute(
-            "INSERT INTO chat_messages(user_id, role, content) VALUES (%s, %s, %s)",
-            (user_id, role, content),
+            """INSERT INTO chat_messages(user_id, role, content, prompt_version)
+               VALUES (%s, %s, %s, %s)""",
+            (user_id, role, content, prompt_version),
         )
 
 

@@ -13,7 +13,8 @@ from agents import Agent, RunConfig, RunContextWrapper, Runner, function_tool
 from anthropic import AsyncAnthropic
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from vocab import curator, db, llm, scheduler, words
+from vocab import curator, db, llm, scheduler, tutor_review, words
+from vocab.languages import LANGUAGE_NAMES
 from vocab.words import WordCard
 
 from .claude_tutor import run_tutor
@@ -266,9 +267,6 @@ TOOLS = [
 ]
 
 
-LANGUAGE_NAMES = {"de": "German", "en": "English", "es": "Spanish"}
-
-
 def explain_prompt(task_id: str, *, english: bool = False) -> str:
     if english:
         return f"Explain my last exercise result, using current_task for task_id {task_id}"
@@ -422,5 +420,6 @@ class TutorService:
         if failure:
             raise RuntimeError(failure)
         await llm.append_chat(database, learner["id"], "user", text)
-        await llm.append_chat(database, learner["id"], "assistant", reply)
+        await llm.append_chat(database, learner["id"], "assistant", reply,
+                              prompt_version=tutor_review.prompt_version(instructions))
         return TutorReply(reply, list(context.proposed))

@@ -16,6 +16,7 @@ JOB_NAMES = (
     "weekly_digest",
     "task_sweep",
     "session_cleanup",
+    "choice_sets",
 )
 
 

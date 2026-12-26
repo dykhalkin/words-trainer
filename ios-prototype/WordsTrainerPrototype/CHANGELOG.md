@@ -3,6 +3,21 @@
 What changed in each version of AiLang, newest first. Versions follow [SemVer](https://semver.org).
 `scripts/testflight.sh` sends the entry of the version it uploads to TestFlight as "What to Test".
 
+## 0.5.0 — 2026-12-26
+
+New
+- Talk: speak live with the tutor in German. You repair your mistakes from last time, practise three words, then use them in one clear situation, 10 minutes a day.
+- After each call you see which words you used without help, fix your own sentences and can turn missing words into cards.
+- Choosing is much harder. You get a real sentence with a gap and four words that all look possible. Only one is right, because of how the word is really used.
+- After each choice the app says why your option is right or wrong.
+- These questions come in Practice, Quick and the Lock Screen quiz. They are prepared over the next nights, so at first most words still have simpler ones.
+- Account & Sync: you can allow reviews of your tutor conversations, to help us find the tutor's mistakes. It is off unless you turn it on.
+
+Changed
+- "What does this mean?" now offers the meanings of words that are easy to confuse.
+- Words without a prepared question get options that look alike, not the same three every time.
+- Verbs with a preposition: the same preposition with the other case is now among the options.
+
 ## 0.4.1 — 2026-12-25
 
 Changed

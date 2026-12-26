@@ -44,10 +44,10 @@ enum QuizNotifications {
         await add(question, prefix: testPrefix, trigger: UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false))
     }
 
-    static func showResult(_ question: QuizQuestion, correct: Bool) async {
+    static func showResult(_ question: QuizQuestion, option: String) async {
         let content = UNMutableNotificationContent()
-        content.title = correct ? "Correct ✓" : "Not quite. It's “\(question.answer)”"
-        content.body = [question.solution, question.example].filter { !$0.isEmpty }.joined(separator: "\n")
+        content.title = option == question.answer ? "Correct ✓" : "Not quite. It's “\(question.answer)”"
+        content.body = [question.notes?[option] ?? "", question.solution, question.example].filter { !$0.isEmpty }.joined(separator: "\n")
         content.threadIdentifier = "quiz"
         try? await center.add(UNNotificationRequest(identifier: feedbackId, content: content, trigger: nil))
     }

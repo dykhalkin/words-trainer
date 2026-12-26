@@ -77,6 +77,7 @@ struct StateSimulatorSheet: View {
 
                 Section("Jump Directly to Exercise Type") {
                     previewButton("Cloze (Sentence Gap)", icon: "rectangle.and.pencil.and.ellipsis", type: .cloze)
+                    previewButton("Gap Choice (Next Word)", icon: "text.insert", type: .gapChoice)
                     previewButton("Phrase Cloze", icon: "text.quote", type: .phraseCloze)
                     previewButton("Grammar: Verb Form", icon: "clock.arrow.2.circlepath", type: .verbForm)
                     previewButton("Grammar: Noun Article (der/die/das)", icon: "tag", type: .nounArticle)

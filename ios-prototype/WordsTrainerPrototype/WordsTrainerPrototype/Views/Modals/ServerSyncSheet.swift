@@ -125,6 +125,25 @@ struct ServerSyncSheet: View {
                         Text("You don't need this if you connected with a code.")
                     }
 
+                    if let allowed = store.tutorReviewAllowed {
+                        Section {
+                            Toggle("Allow tutor reviews", isOn: Binding(
+                                get: { allowed },
+                                set: { newValue in Task { await store.setTutorReview(newValue) } }
+                            ))
+                            .disabled(store.isSavingTutorReview)
+                            if let error = store.tutorReviewError {
+                                Text(error)
+                                    .font(.caption)
+                                    .foregroundStyle(.red)
+                            }
+                        } header: {
+                            Text("Help improve the tutor")
+                        } footer: {
+                            Text("If you agree, the owner of this service and an AI model may read your future conversations with the tutor to find its mistakes. Your account name, email addresses, links and long numbers are hidden first. Other things you say about yourself stay readable. This is optional, and you can stop at any time.")
+                        }
+                    }
+
                     Section("Sync Status") {
                         if let name = store.learnerName {
                             LabeledContent("Learner", value: name)

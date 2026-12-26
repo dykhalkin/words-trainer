@@ -207,6 +207,7 @@ struct Card: Identifiable, Hashable {
     let acceptedAliases: [String]
     let demoSynonyms: [String: SynonymHint] // Prototype AI grader mock
     let demoTypoHint: TypoHint?
+    var choices: ChoiceSetDTO? = nil
 
     // Mutable progress state
     var status: CardStatus
@@ -284,6 +285,7 @@ enum SessionMode: String, Identifiable {
 enum ExerciseType: String {
     case recognitionTargetToNative = "Recognition"
     case recognitionNativeToTarget = "Reverse Recognition"
+    case gapChoice = "Gap Choice"
     case recall = "Recall"
     case cloze = "Cloze"
     case phraseCloze = "Phrase Cloze"
@@ -294,7 +296,7 @@ enum ExerciseType: String {
 
     var isChoice: Bool {
         switch self {
-        case .recognitionTargetToNative, .recognitionNativeToTarget, .nounArticle, .government:
+        case .recognitionTargetToNative, .recognitionNativeToTarget, .gapChoice, .nounArticle, .government:
             return true
         case .recall, .cloze, .phraseCloze, .nounPlural, .verbForm:
             return false
@@ -316,6 +318,8 @@ struct Exercise: Identifiable, Hashable {
     let options: [String]
     let expectedAnswer: String
     let acceptedExactForms: [String]
+    /// Why each option is right or wrong. Not empty: the options were checked, so no grader is needed.
+    var optionNotes: [String: String] = [:]
 }
 
 enum VerdictStatus: String {

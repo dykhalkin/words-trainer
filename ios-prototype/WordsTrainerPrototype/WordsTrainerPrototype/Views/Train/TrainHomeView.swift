@@ -11,6 +11,7 @@ struct TrainHomeView: View {
     @State private var showDeckPicker = false
     @State private var showContrastPicker = false
     @State private var showServerSync = false
+    @State private var showTalk = false
     @AppStorage("quizInvitationHidden") private var quizInvitationHidden = false
 
     private var lang: LanguageCode { store.activeLanguage }
@@ -28,6 +29,7 @@ struct TrainHomeView: View {
                     otherLanguagesStrip
                     deckScopeBar
                     heroPracticeCard
+                    talkCard
                     levelAwareModesSection
                     decksPreviewSection
                     guidanceRow
@@ -85,6 +87,9 @@ struct TrainHomeView: View {
             }
             .sheet(isPresented: $showServerSync) {
                 ServerSyncSheet()
+            }
+            .fullScreenCover(isPresented: $showTalk) {
+                TalkView(config: store.connectionConfig)
             }
         }
     }
@@ -286,6 +291,33 @@ struct TrainHomeView: View {
     }
 
     // MARK: - Hero Practice Card
+
+    /// Voice lessons are written for German only so far.
+    @ViewBuilder
+    private var talkCard: some View {
+        if store.talkAvailable && lang == .de {
+            Button { showTalk = true } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "waveform")
+                        .font(.title2)
+                        .foregroundStyle(lang.accentColor)
+                        .frame(width: 32)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Talk").font(.headline)
+                        Text("Speak with the tutor about one clear goal")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .surfaceCard()
+            }
+            .buttonStyle(.plain)
+        }
+    }
 
     private var heroPracticeCard: some View {
         VStack(alignment: .leading, spacing: 14) {

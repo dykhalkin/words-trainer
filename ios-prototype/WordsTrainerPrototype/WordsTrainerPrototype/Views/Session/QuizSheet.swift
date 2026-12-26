@@ -14,7 +14,7 @@ struct QuizSheet: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Text(question.ask).font(.subheadline).foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(question.prompt).font(.title.bold())
+                        Text(question.prompt).font(question.type == "gap_choice" ? .title3.bold() : .title.bold())
                         if let hint = question.hint { Text(hint).foregroundStyle(.secondary) }
                     }
                     ForEach(question.options, id: \.self) { option in
@@ -25,6 +25,7 @@ struct QuizSheet: View {
                     if let picked {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(picked == question.answer ? "Correct" : "Not quite").font(.headline)
+                            if let note = question.notes?[picked] { Text(note) }
                             Text(question.solution)
                             if !question.example.isEmpty { Text(question.example).foregroundStyle(.secondary) }
                         }

@@ -206,6 +206,7 @@ at normal interval growth, or 5 when growth was slowed by almost-correct answers
 |---|---|---|---|
 | Recognition, target → native | "What does «word» mean?" | choose 1 of 4 translations | chosen option equals the card's translation |
 | Recognition, native → target | "How do you say «translation»?" | choose 1 of 4 target-language forms | chosen option equals the card's form |
+| Next-word choice | a prepared sentence with a gap; no translation shown | choose 1 of 4 target-language forms | exact option |
 | Recall | "Say in the target language: «sense»" | typed | matches an accepted form (5.3) |
 | Cloze | the card's example with the studied word blanked; sense shown as hint | typed | matches the blanked word |
 | Phrase cloze | the card's example with the whole phrase blanked; meaning shown | typed | matches the phrase |
@@ -216,8 +217,24 @@ at normal interval growth, or 5 when growth was slowed by almost-correct answers
 
 Rules:
 
-- Choice options are drawn from the same learner's cards in the same language,
-  preferring the same kind; if there are too few, any kind is used.
+- Choosing must be as hard as in real speech: the sentence brings several words to mind, and
+  only knowing how the word is really used rules the others out. The rough meaning, the topic
+  or a word ending must not be enough.
+- For this, AI prepares a **choice set** for each card ahead of time: two sentences with a gap,
+  each with three wrong options (near-synonyms, same family, look-alikes, wrong preposition or
+  case) and a one-sentence reason for every option; and three wrong translations that belong to
+  easily confused words. A second AI call answers each question without the key. Only questions
+  where it finds exactly the intended answer are kept.
+- Answers to prepared questions are graded locally, and the result shows the reason for the
+  chosen option. If the learner reports a prepared question, the set is made again. So is the
+  set of a card whose content changed.
+- Forgotten and due cards are prepared first; learners take turns. Preparation runs at night, for at
+  most 50 cards a night, and tries a card at most twice. It uses the owner's AI subscription, never
+  the learners' AI caps or a paid replacement; when it is unavailable, the next night tries again.
+- A card without a set gets options from the same learner's cards in the same language: the
+  same kind and the most similar spelling, leaving out cards that share a translation unless
+  there are too few others. Such a wrong answer may still be a synonym, so AI grades it.
+- A government task offers the same preposition with the other case when both cases exist.
 - Recall prompts use the precise sense when present, otherwise the translation, add
   the usage context as "Situation: …", and state the required shape: with article /
   with preposition and case / with an object in the right case and no preposition /
@@ -252,10 +269,11 @@ Rules:
 
 | Stage | Words | Phrases |
 |---|---|---|
-| New, Relearning | recognition, target → native | recognition, target → native |
+| New | recognition, target → native | recognition, target → native |
+| Relearning | next-word choice; without a choice set, recognition | the same |
 | Familiarisation | recall | recall of the whole phrase |
 | Consolidation | recall, cloze; verbs also verb-form tasks | phrase cloze, recall |
-| Mastered | cloze, grammar, recall | phrase cloze, recall |
+| Mastered | cloze, grammar, recall, next-word choice | phrase cloze, recall, next-word choice |
 
 - Among the types listed for a stage, use those that can be built for the card and
   vary them between reviews.
@@ -331,8 +349,8 @@ fifth.
 
 ### 6.5 Quick
 
-- Choice answers only. Direction alternates every exercise: target → native, then
-  native → target.
+- Choice answers only. They alternate: the meaning of the word (target → native), then
+  next-word choice, or native → target recognition for a card without a choice set.
 - Order: cards seen least in this session first; among those, new cards, then lower
   stages before higher. After every card has been shown, a new round starts.
 - Lasts exactly 5 minutes from start. When time is up the session ends with its
@@ -349,7 +367,7 @@ fifth.
    typed recall answer whose only problem is mechanical (section 7.1.1).
 2. Any other answer — including a *wrong-looking choice* in a recognition task, since
    a distractor can be a valid synonym — shows "Checking…" and goes to the AI grader.
-   Noun-article, government and contrast choices are always graded locally.
+   Noun-article, government, contrast and prepared choices are always graded locally.
 3. Only after the grade is final does the system decide whether the schedule changes.
 4. While an answer is being checked, a second submission is answered with "already
    being checked". If the exercise changed meanwhile, the late result is discarded.
@@ -596,6 +614,50 @@ Purpose: free production in fresh situations, with no stakes.
 Starting any session cancels an awaited input. A settings value cannot be requested
 while an exercise is open.
 
+### 10.1 Reviews of tutor conversations
+
+The tutor is improved from real conversations, written and spoken.
+
+- A conversation may be reviewed only if the learner allowed it. The choice is off by default,
+  optional, available in every entry point, and explains who reads the conversations. It covers only
+  conversations held after the learner allowed it.
+- After the learner stops, none of the earlier conversations is included in a review again.
+- Account names, email addresses, links and long numbers are hidden before a review. Other personal
+  remarks can remain, and the learner is told so.
+- Every tutor answer and spoken conversation records which version of the tutor produced it.
+- A review checks the goal, recap, corrections, help, clarity and honesty of the tutor. A finding
+  describes a general pattern without quoting a learner, counts how often it was recorded, and
+  names the version that fixed it. A pattern recorded after its fix is open again.
+- Spoken conversations are deleted after 180 days; findings stay.
+- Reviews never change a learner's cards, progress or schedule.
+
+### 10.2 Voice lessons
+
+A learner can speak live with the tutor. Every lesson has one concrete goal; it is never small talk.
+Available for German where the entry point can hold a live call.
+
+- **Before the call**, without live time: the learner repairs up to 3 of their own sentences from the
+  last lesson, recalls today's 3 words from their meaning, and reads the goal: a situation, the words
+  and one grammar point.
+- **Choice of words**: first up to 2 words that were not used without help last time, then words
+  missed in training in the last 30 days, then due words. At least one word is always a different one.
+- **During the call** the tutor plays the other person, asks one question at a time, leads to the
+  words without saying them, and corrects at most two mistakes per turn. It explains in Russian or
+  English as soon as asked. The app shows the meanings of the words, not the words. The tutor cannot
+  hear pronunciation and says so.
+- **After the call** the learner sees each word as used without help, with help or not used. A word
+  counts as "without help" only in an own sentence, when the tutor had not just said it. Up to 5
+  mistakes are shown to be repaired; a mistake the learner did not say is never shown. Missing words
+  can be turned into card proposals (11.1), which need confirmation as always.
+- The result sets the words, situation, grammar point and recap of the next lesson. It does not
+  change the schedule of any card.
+- **Daily limit**: live minutes per learner and local day, 10 by default, set by the owner from 0
+  (off) to 60. A single call lasts at most 20 minutes. Only one call can run at a time. A call that
+  never connected uses no minutes. The tutor is told shortly before time is up, so it can finish.
+- If the connection or the app is lost, the result can still be fetched for 6 days.
+- The voice service keeps no sound recording and deletes the text after 7 days. The full transcript is
+  kept only if the learner allowed reviews (10.1); the result stays with the learner's data.
+
 ## 11. Adding cards
 
 ### 11.1 Tutor proposals
@@ -770,10 +832,11 @@ An app can ask questions while the device is locked. The learner turns it on.
 
 - **Quiz notifications:** 3, 5 or 8 a day (default 5) on chosen days and hours, without
   sound. Each is one choice question from the learner's own words with three answers: the
-  article of a noun, the meaning of a word, or the word for a meaning. It can be answered
+  article of a noun, a next-word choice, the meaning of a word, or the word for a meaning. It
+  can be answered
   without opening the app, and the result with the example is shown at once.
 - **Widget:** always visible; shows one question without its answer and changes about every
-  20 minutes. Opening it shows the question with its choices.
+  20 minutes, without next-word sentences, which do not fit. Opening it shows the question with its choices.
 - **Choice of words:** missed words first (from one hour after the mistake), then due and
   difficult ones. A word otherwise rests 20 hours. New words are asked only if there are no
   studied ones.
@@ -880,7 +943,8 @@ through the outcome policy (7.4); cards change only through confirmation or revi
 
 ### 16.2 Budget
 
-- Every AI call counts against the learner's monthly cap. Budget is reserved before
+- Every AI call made for a learner counts against their monthly cap, except the nightly preparation
+  of choice sets. Live voice minutes have their own daily limit (10.2). Budget is reserved before
   a call and settled to actual cost afterwards, so concurrent calls cannot overspend.
 - Semantic grading costs two calls (grader and verifier); both are counted.
 - When the cap is reached, AI features stop for that learner until the next month,
@@ -897,6 +961,8 @@ through the outcome policy (7.4); cards change only through confirmation or revi
 | Reminders | basic plan |
 | Weekly digest | skipped |
 | Card proposals | unavailable |
+| Voice lessons | unavailable, with a message; a finished call can be checked later |
+| Choice sets | prepared later; choice exercises use the learner's own cards |
 
 ## 17. Guarantees
 
@@ -928,7 +994,7 @@ through the outcome policy (7.4); cards change only through confirmation or revi
    correct", shown as *answer → grundsätzlich* with a note naming the letter; the
    schedule updates with quality 3.
 5. **Wrong.** A rejected answer resets the streak, and the card is due in 10 minutes
-   as a recognition task.
+   as a next-word choice, or as a recognition task when no choice set exists.
 6. **Unrelated word.** `eng` for «постный» is rejected, not accepted as a loose match.
 7. **Grader disagreement.** Grader and verifier disagree. The learner sees "could not
    grade confidently", progress is unchanged, a grading report is opened, and the

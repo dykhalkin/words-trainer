@@ -7,11 +7,12 @@ from datetime import datetime, timezone
 from typing import Any
 
 from vocab import db, srs
+from vocab.choices import ChoiceSet, card_key
 from vocab.exercises import cloze as cloze_exercise
 from vocab.exercises import phrase as phrase_exercise
+from vocab.languages import LANGUAGE_NAMES
 from vocab.models import PERSONS, TENSES, Noun, Phrase, Verb, VerbPrep, Word, normalize_preposition
 
-LANGUAGE_NAMES = {"de": "German", "en": "English", "es": "Spanish"}
 TENSE_LABELS = {
     "praesens": "Präsens",
     "perfekt": "Perfekt",
@@ -219,8 +220,11 @@ def _visible_form_and_aliases(word: Word) -> tuple[str, str | None, list[str]]:
     return visible, government_text, aliases
 
 
-def serialize_card(row: dict[str, Any], *, now: datetime) -> dict[str, Any]:
+def serialize_card(
+    row: dict[str, Any], *, now: datetime, prepared: dict[str, ChoiceSet] | None = None
+) -> dict[str, Any]:
     word = db.word_from_row(row)
+    choice_set = (prepared or {}).get(card_key(str(row["language"]), word))
     has_progress = row.get("p_word_id") is not None
     reps = int(row["reps"]) if has_progress and row.get("reps") is not None else 0
     lapses = int(row["lapses"]) if has_progress and row.get("lapses") is not None else 0
@@ -258,6 +262,7 @@ def serialize_card(row: dict[str, Any], *, now: datetime) -> dict[str, Any]:
         "verb_strip": _build_verb_strip(word),
         "verb_forms": _build_verb_forms(word),
         "cloze": _build_cloze(word),
+        "choices": choice_set.model_dump() if choice_set else None,
         "accepted_aliases": aliases,
         "status": card_status,
         "stage": stage,
@@ -320,4 +325,14 @@ def serialize_proposal(row: dict[str, Any]) -> dict[str, Any]:
         "language": row["language"],
         "deck_name": row["deck_name"],
         "cards": cards,
+    }
+
+
+def serialize_talk(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "status": row["status"],
+        "plan": row["plan"],
+        "duration_seconds": row["duration_seconds"],
+        "result": row["result"],
     }

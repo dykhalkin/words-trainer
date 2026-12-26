@@ -7,12 +7,10 @@ from typing import Any
 
 from psycopg import AsyncConnection
 
-from .. import db
+from .. import choices
 from ..languages import ExerciseContext
 from ..models import Word
 from .base import CheckResult, GeneratedExercise, display_lemma
-
-N_OPTIONS = 4
 
 
 async def generate(
@@ -21,32 +19,16 @@ async def generate(
     rng: random.Random,
     context: ExerciseContext,
 ):
-    word_id = getattr(word, "db_id", 0)
-    distractors = await db.sample_words(
-        conn,
-        user_id=context.user_id,
-        language=context.language,
-        kind=word.kind,
-        exclude_id=word_id,
-        limit=N_OPTIONS - 1,
-    )
-    if len(distractors) < N_OPTIONS - 1:  # tiny deck: take any kind
-        seen = {display_lemma(w) for w in distractors}
-        candidates = await db.sample_words(
-            conn,
-            user_id=context.user_id,
-            language=context.language,
-            exclude_id=word_id,
-            limit=N_OPTIONS * 2,
+    prepared = await choices.load_for(conn, context.language, word)
+    if prepared.meanings:
+        wrong = {item.text: f"«{item.text}» — {item.word}" for item in prepared.meanings}
+    else:
+        similar = await choices.similar_options(
+            conn, word, rng, user_id=context.user_id, language=context.language,
+            option=lambda item: item.translation,
         )
-        for candidate in candidates:
-            candidate_lemma = display_lemma(candidate)
-            if candidate_lemma not in seen:
-                distractors.append(candidate)
-                seen.add(candidate_lemma)
-            if len(distractors) == N_OPTIONS - 1:
-                break
-    options = [w.translation for w in distractors] + [word.translation]
+        wrong = dict.fromkeys(similar, "")
+    options = [*wrong, word.translation]
     rng.shuffle(options)
     correct_idx = options.index(word.translation)
     payload = {
@@ -57,7 +39,12 @@ async def generate(
         "correct_index": correct_idx,
         "correct_text": word.translation,
         "options": options,
+        "notes": wrong,
     }
+    if prepared.meanings:  # Checked beforehand: none of these is a second right answer.
+        return GeneratedExercise(
+            payload, expected, "choice", None, "deterministic", objective="recognition"
+        )
     return GeneratedExercise(
         payload, expected, "choice", "ru", "tutor_on_mismatch", objective="recognition"
     )
@@ -72,4 +59,5 @@ def check(expected: dict, answer: str) -> CheckResult:
         ok = chosen == correct_idx
     else:
         ok = answer.casefold().strip() == correct_text.casefold().strip()
-    return CheckResult(correct=ok, quality=4 if ok else 1, expected=correct_text)
+    note = "" if ok else (expected.get("notes") or {}).get(answer, "")
+    return CheckResult(correct=ok, quality=4 if ok else 1, expected=correct_text, note=note)

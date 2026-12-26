@@ -15,12 +15,14 @@ from .config import Settings, load_settings
 from .access import router as access_router
 from .agent import TutorService
 from .chat import router as chat_router
+from .choices import ChoiceService
 from .context import ContextExerciseService
 from .curator import CuratorService
 from .drill import router
 from .grader import TutorGraderService
 from .logging import configure_logging
 from .middleware import LearnerMiddleware
+from .privacy import router as privacy_router
 from .reminders import router as reminders_router
 from .jobs import BotJobRunner
 
@@ -37,12 +39,13 @@ async def run(settings: Settings) -> None:
     dispatcher.include_router(router)
     dispatcher.include_router(reminders_router)
     dispatcher.include_router(access_router)
+    dispatcher.include_router(privacy_router)
     dispatcher.include_router(chat_router)
     tutor = TutorService(settings)
     grader = TutorGraderService(settings)
     context_generator = ContextExerciseService(settings)
     curator = CuratorService(settings)
-    job_runner = BotJobRunner(database, bot, curator)
+    job_runner = BotJobRunner(database, bot, curator, ChoiceService(settings.codex_path))
     scheduler = AsyncIOScheduler(job_defaults={"coalesce": True, "misfire_grace_time": 900})
     scheduler.add_job(
         job_runner.scheduled,
@@ -82,6 +85,13 @@ async def run(settings: Settings) -> None:
         args=("weekly_digest", 3600),
         max_instances=1,
     )
+    scheduler.add_job(
+        job_runner.scheduled,
+        "interval",
+        minutes=5,
+        args=("choice_sets", 300),
+        max_instances=1,
+    )
     scheduler.add_job(job_runner.drain_manual, "interval", seconds=10, max_instances=1)
     try:
         await database.open()
@@ -99,6 +109,7 @@ async def run(settings: Settings) -> None:
                 BotCommand(command="issues", description="карточки с ошибками"),
                 BotCommand(command="reminders", description="умные напоминания"),
                 BotCommand(command="app", description="connect the iPhone app"),
+                BotCommand(command="privacy", description="help improve the tutor"),
                 BotCommand(command="stop", description="остановить тренировку"),
             ]
         )

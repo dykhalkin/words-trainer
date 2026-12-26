@@ -21,7 +21,7 @@ extension AppStore {
 
             // About one widget question for each 20 minutes of a day.
             let widgetDates = (0..<60).map { Date.now.addingTimeInterval(Double($0) * 1200) }
-            SharedQuizStore.save(QuizPlanner.questions(for: widgetDates, cards: usable, memory: memory).compactMap { $0 })
+            SharedQuizStore.save(QuizPlanner.questions(for: widgetDates, cards: usable, memory: memory, sentences: false).compactMap { $0 })
             WidgetCenter.shared.reloadAllTimelines()
         }
     }
@@ -83,8 +83,8 @@ extension AppStore {
     }
 
     func answerQuizFromNotification(_ question: QuizQuestion, option: String) async {
-        let correct = answerQuiz(question, option: option)
-        await QuizNotifications.showResult(question, correct: correct)
+        answerQuiz(question, option: option)
+        await QuizNotifications.showResult(question, option: option)
         await quizRefresh?.value
         await flushOutboxOnly()
     }

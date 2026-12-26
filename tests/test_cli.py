@@ -83,7 +83,7 @@ class CliManagerTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotEqual(archived["deck_id"], source_deck["id"])
 
         job_list = await self.invoke("job", "list")
-        self.assertEqual(len(job_list["jobs"]), 6)
+        self.assertEqual(len(job_list["jobs"]), 7)
         await self.invoke("job", "disable", "push")
         rejected = await self.invoke("job", "run", "push", succeeds=False)
         self.assertIn("disabled", rejected["error"])

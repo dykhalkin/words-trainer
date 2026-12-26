@@ -82,11 +82,15 @@ struct LearnerDTO: Codable {
     let timezone: String
     let aiGradingAvailable: Bool
     let tutorAvailable: Bool? // absent in snapshots cached before the tutor endpoint existed
+    let tutorReview: Bool? // absent until the server supports reviews of tutor conversations
+    let talkAvailable: Bool? // absent until the server supports voice lessons
 
     enum CodingKeys: String, CodingKey {
         case id, name, timezone
         case aiGradingAvailable = "ai_grading_available"
         case tutorAvailable = "tutor_available"
+        case tutorReview = "tutor_review"
+        case talkAvailable = "talk_available"
     }
 }
 
@@ -137,6 +141,35 @@ struct ClozeDTO: Codable {
     }
 }
 
+/// Prepared by the server: sentences and wrong options that are hard to tell apart.
+struct ChoiceSetDTO: Codable, Hashable {
+    struct Wrong: Codable, Hashable {
+        let text: String
+        let why: String
+    }
+
+    struct Gap: Codable, Hashable {
+        let sentence: String
+        let answer: String
+        let why: String
+        let wrong: [Wrong]
+
+        var options: [String] { [answer] + wrong.map(\.text) }
+
+        func explanation(for option: String) -> String? {
+            option == answer ? why : wrong.first { $0.text == option }?.why
+        }
+    }
+
+    struct Meaning: Codable, Hashable {
+        let text: String
+        let word: String
+    }
+
+    let gaps: [Gap]
+    let meanings: [Meaning]
+}
+
 struct CardDTO: Codable {
     let id: Int
     let deckId: Int
@@ -159,6 +192,7 @@ struct CardDTO: Codable {
     let verbStrip: VerbStripDTO?
     let verbForms: [VerbFormDTO]
     let cloze: ClozeDTO?
+    let choices: ChoiceSetDTO? // absent until the server has prepared it
     let acceptedAliases: [String]
     let status: String
     let stage: String
@@ -170,7 +204,7 @@ struct CardDTO: Codable {
     let isDue: Bool
 
     enum CodingKeys: String, CodingKey {
-        case id, language, kind, translation, sense, example, pronunciation, government, article, status, stage, streak, lapses, ease, cloze
+        case id, language, kind, translation, sense, example, pronunciation, government, article, status, stage, streak, lapses, ease, cloze, choices
         case deckId = "deck_id"
         case dictionaryForm = "dictionary_form"
         case recallForm = "recall_form"
@@ -366,6 +400,14 @@ struct TutorProposalCardDTO: Codable {
         case kind, translation, sense, government, example, pronunciation, warnings
         case dictionaryForm = "dictionary_form"
         case usageContext = "usage_context"
+    }
+}
+
+struct PrivacyDTO: Codable {
+    let tutorReview: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case tutorReview = "tutor_review"
     }
 }
 

@@ -30,6 +30,7 @@ PHRASE_STAGE_TYPES = {
     2: ["phrase_cloze", "flashcard_ru_de"],
     3: ["phrase_cloze", "flashcard_ru_de"],
 }
+GAP_CHOICE_SHARE = 1 / 3  # of the reviews of mastered cards
 DEFAULT_NEW_SCAN = 5
 PRACTICE_NEW_EVERY = 4
 STARTED_SCAN_LIMIT = 100
@@ -42,7 +43,9 @@ def _stage(row: dict[str, Any]) -> int:
     return srs.stage(int(row.get("reps") or 0), float(row.get("interval_days") or 0))
 
 
-def _stage_task_types(word: Word, stage: int, rng: random.Random) -> list[str]:
+def _stage_task_types(
+    word: Word, stage: int, rng: random.Random, *, is_new: bool = False
+) -> list[str]:
     """Return the normal exercise rotation for this card and learning stage."""
     stage_types = (
         list(PHRASE_STAGE_TYPES[stage])
@@ -55,6 +58,9 @@ def _stage_task_types(word: Word, stage: int, rng: random.Random) -> list[str]:
         isinstance(word, Phrase) and stage == 3
     ):
         rng.shuffle(stage_types)
+    # A first meeting asks for the meaning; choosing in a sentence needs some knowledge of the word.
+    if (stage == 0 and not is_new) or (stage == 3 and rng.random() < GAP_CHOICE_SHARE):
+        stage_types.insert(0, "gap_choice")
     return stage_types
 
 
@@ -239,15 +245,15 @@ async def _pick_quick_row(
     )
 
 
-async def _quick_task_type(
+async def _quick_task_types(
     conn: AsyncConnection[dict[str, Any]], session_id: str
-) -> str:
+) -> list[str]:
     row = await db.fetch_one(
         conn,
         "SELECT count(*)::int AS count FROM tasks WHERE session_id = %s",
         (session_id,),
     )
-    return "choice" if row["count"] % 2 == 0 else "choice_ru_de"
+    return ["choice"] if row["count"] % 2 == 0 else ["gap_choice", "choice_ru_de"]
 
 
 def quick_session_expired(
@@ -336,6 +342,7 @@ async def create_task(
             if not await user_lock.fetchone():
                 raise LookupError("user not found")
             session: dict[str, Any] | None = None
+            quick_types: list[str] = []
             if session_id is not None:
                 session_result = await conn.execute(
                     """SELECT * FROM sessions
@@ -357,7 +364,7 @@ async def create_task(
                 if session["kind"] == "context":
                     return None
                 if session["kind"] == "quick":
-                    task_type = await _quick_task_type(conn, session["id"])
+                    quick_types = await _quick_task_types(conn, session["id"])
                 if (
                     session["kind"] == "micro"
                     and word_id is None
@@ -394,12 +401,16 @@ async def create_task(
             stage = _stage(row)
             context = ExerciseContext(user_id=user_id, language=word.language)
             allowed = set(language_spec(word.language).exercise_types)
-            if task_type:
+            if quick_types:
+                types = quick_types
+            elif task_type:
                 if task_type not in allowed:
                     return None
                 types = [task_type]
             else:
-                stage_types = _stage_task_types(word, stage, rng)
+                stage_types = _stage_task_types(
+                    word, stage, rng, is_new=row.get("reps") is None
+                )
                 last_recall = await db.fetch_one(
                     conn,
                     """SELECT verdict->>'neutral_reason' AS reason FROM tasks
@@ -424,7 +435,7 @@ async def create_task(
                 if produced is not None:
                     selected_type = name
                     break
-                if task_type:
+                if task_type and not quick_types:
                     return None
             if produced is None:
                 return None

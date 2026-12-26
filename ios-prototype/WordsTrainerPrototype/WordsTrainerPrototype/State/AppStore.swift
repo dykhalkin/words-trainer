@@ -112,6 +112,11 @@ final class AppStore {
     var learnerName: String? = nil
     var serverAIGradingAvailable: Bool = false
     var serverTutorAvailable: Bool = true
+    /// nil until the server has told us; the switch is hidden then.
+    var tutorReviewAllowed: Bool? = nil
+    var talkAvailable: Bool = false
+    var isSavingTutorReview: Bool = false
+    var tutorReviewError: String? = nil
     var tutorReplyingLanguages: Set<LanguageCode> = []
     private var explainedEventIds: Set<String> = []
     var serverStatsOverall: StatsSnapshotDTO? = nil
@@ -523,7 +528,7 @@ final class AppStore {
     private func exerciseVarietyPriority(_ type: ExerciseType) -> Int {
         switch type {
         case .recall: return 0 // Keep first card an iconic recall (e.g. zugänglich), then vary immediately!
-        case .cloze: return 1
+        case .cloze, .gapChoice: return 1
         case .verbForm: return 2
         case .nounArticle: return 3
         case .phraseCloze: return 4
@@ -536,8 +541,12 @@ final class AppStore {
 
     private func candidateExerciseTypes(for card: Card) -> [ExerciseType] {
         switch card.stage {
-        case .new, .relearning:
+        case .new:
+            // A first meeting asks for the meaning; a sentence needs some knowledge of the word.
             return [.recognitionTargetToNative]
+
+        case .relearning:
+            return [card.choices?.gaps.isEmpty == false ? .gapChoice : .recognitionTargetToNative]
 
         case .familiarisation:
             return [.recall]
@@ -571,6 +580,7 @@ final class AppStore {
                 }
                 types.append(.recall)
             }
+            if card.choices?.gaps.isEmpty == false { types.append(.gapChoice) }
             return types
         }
     }
@@ -611,92 +621,67 @@ final class AppStore {
         }
     }
 
-    private func buildExercise(for card: Card, mode: SessionMode, session: ActiveSessionState) -> Exercise {
-        let sameLanguageCards = cards(for: card.language, activeOnly: false).filter { $0.id != card.id }
+    private func recognitionExercise(for card: Card) -> Exercise {
+        let prepared = card.choices?.meanings ?? []
+        let wrong = prepared.isEmpty
+            ? ChoiceOptions.similar(to: card, among: cards, option: \.translation)
+            : prepared.map(\.text)
+        return Exercise(
+            id: UUID(), card: card, type: .recognitionTargetToNative,
+            promptTitle: "What does this mean?", promptMain: card.visibleForm,
+            situationHint: nil, shapeHint: nil,
+            grammarMetaPrimary: "\(card.language.shortCode) → RU", grammarMetaSecondary: nil,
+            answerLanguage: card.language, options: ([card.translation] + wrong).shuffled(),
+            expectedAnswer: card.translation, acceptedExactForms: [card.translation],
+            optionNotes: Dictionary(prepared.map { ($0.text, "«\($0.text)» is «\($0.word)».") }) { first, _ in first }
+        )
+    }
 
-        // Quick mode: strictly choice, alternating directions
+    private func reverseRecognitionExercise(for card: Card) -> Exercise {
+        let wrong = ChoiceOptions.similar(to: card, among: cards, option: \.visibleForm)
+        return Exercise(
+            id: UUID(), card: card, type: .recognitionNativeToTarget,
+            promptTitle: "How do you say in \(card.language.displayName)?", promptMain: card.translation,
+            situationHint: nil, shapeHint: nil,
+            grammarMetaPrimary: "RU → \(card.language.shortCode)", grammarMetaSecondary: nil,
+            answerLanguage: card.language, options: ([card.visibleForm] + wrong).shuffled(),
+            expectedAnswer: card.visibleForm, acceptedExactForms: [card.visibleForm]
+        )
+    }
+
+    /// The next word in a real sentence. The translation is not shown: it would give the word away.
+    private func gapChoiceExercise(for card: Card) -> Exercise? {
+        guard let gap = card.choices?.gaps.randomElement() else { return nil }
+        return Exercise(
+            id: UUID(), card: card, type: .gapChoice,
+            promptTitle: "Which one fits?", promptMain: gap.sentence,
+            situationHint: nil, shapeHint: nil, grammarMetaPrimary: nil, grammarMetaSecondary: nil,
+            answerLanguage: card.language, options: gap.options.shuffled(),
+            expectedAnswer: gap.answer, acceptedExactForms: [gap.answer],
+            optionNotes: Dictionary(gap.options.map { ($0, gap.explanation(for: $0) ?? "") }) { first, _ in first }
+        )
+    }
+
+    private func buildExercise(for card: Card, mode: SessionMode, session: ActiveSessionState) -> Exercise {
+
+        // Quick mode: strictly choice. The word's meaning, then the word itself.
         if mode == .quick {
-            if session.quickAlternateNativeToTarget {
-                let distractors = sameLanguageCards.prefix(3).map { $0.visibleForm }
-                let options = ([card.visibleForm] + distractors).shuffled()
-                return Exercise(
-                    id: UUID(),
-                    card: card,
-                    type: .recognitionNativeToTarget,
-                    promptTitle: "How do you say in \(card.language.displayName)?",
-                    promptMain: card.translation,
-                    situationHint: nil,
-                    shapeHint: nil,
-                    grammarMetaPrimary: "RU → \(card.language.shortCode)",
-                    grammarMetaSecondary: nil,
-                    answerLanguage: card.language,
-                    options: options,
-                    expectedAnswer: card.visibleForm,
-                    acceptedExactForms: [card.visibleForm]
-                )
-            } else {
-                let distractors = sameLanguageCards.prefix(3).map { $0.translation }
-                let options = ([card.translation] + distractors).shuffled()
-                return Exercise(
-                    id: UUID(),
-                    card: card,
-                    type: .recognitionTargetToNative,
-                    promptTitle: "What does this mean?",
-                    promptMain: card.visibleForm,
-                    situationHint: nil,
-                    shapeHint: nil,
-                    grammarMetaPrimary: "\(card.language.shortCode) → RU",
-                    grammarMetaSecondary: nil,
-                    answerLanguage: card.language,
-                    options: options,
-                    expectedAnswer: card.translation,
-                    acceptedExactForms: [card.translation]
-                )
-            }
+            return session.quickAlternateNativeToTarget
+                ? gapChoiceExercise(for: card) ?? reverseRecognitionExercise(for: card)
+                : recognitionExercise(for: card)
         }
 
         let chosenType = chooseExerciseType(for: card, session: session)
 
         switch chosenType {
         case .recognitionTargetToNative:
-            let sameKind = sameLanguageCards.filter { $0.kind == card.kind }
-            let pool = sameKind.count >= 3 ? sameKind : sameLanguageCards
-            let distractors = pool.prefix(3).map { $0.translation }
-            let options = ([card.translation] + distractors).shuffled()
-            return Exercise(
-                id: UUID(),
-                card: card,
-                type: .recognitionTargetToNative,
-                promptTitle: "What does this mean?",
-                promptMain: card.visibleForm,
-                situationHint: nil,
-                shapeHint: nil,
-                grammarMetaPrimary: "\(card.language.shortCode) → RU",
-                grammarMetaSecondary: nil,
-                answerLanguage: card.language,
-                options: options,
-                expectedAnswer: card.translation,
-                acceptedExactForms: [card.translation]
-            )
+            return recognitionExercise(for: card)
 
         case .recognitionNativeToTarget:
-            let distractors = sameLanguageCards.prefix(3).map { $0.visibleForm }
-            let options = ([card.visibleForm] + distractors).shuffled()
-            return Exercise(
-                id: UUID(),
-                card: card,
-                type: .recognitionNativeToTarget,
-                promptTitle: "How do you say in \(card.language.displayName)?",
-                promptMain: card.translation,
-                situationHint: nil,
-                shapeHint: nil,
-                grammarMetaPrimary: "RU → \(card.language.shortCode)",
-                grammarMetaSecondary: nil,
-                answerLanguage: card.language,
-                options: options,
-                expectedAnswer: card.visibleForm,
-                acceptedExactForms: [card.visibleForm]
-            )
+            return reverseRecognitionExercise(for: card)
+
+        case .gapChoice:
+            return gapChoiceExercise(for: card) ?? recognitionExercise(for: card)
 
         case .cloze:
             let cloze = card.cloze!
@@ -792,7 +777,7 @@ final class AppStore {
             )
 
         case .government:
-            let gov = card.government ?? "Akk"
+            let gov = ChoiceOptions.shortCase(card.government ?? "Akk")
             let verbHead = card.visibleForm.components(separatedBy: " ").first ?? card.visibleForm
             let isDirect = gov.lowercased().contains("no preposition")
             if isDirect {
@@ -814,7 +799,7 @@ final class AppStore {
                     acceptedExactForms: [expectedCase]
                 )
             } else {
-                let options = [gov, "über + Akk", "mit + Dat", "für + Akk"].uniqued().shuffled()
+                let options = ChoiceOptions.government(gov)
                 return Exercise(
                     id: UUID(),
                     card: card,
@@ -890,7 +875,7 @@ final class AppStore {
                 status: .correct,
                 learnerAnswer: trimmed,
                 correctedAnswer: exercise.expectedAnswer,
-                explanation: nil,
+                explanation: exercise.optionNotes[trimmed],
                 scheduleNote: scheduleBadgeNote(for: exercise.card.id, mode: session.mode, cardWasEligible: exercise.card.isDue || exercise.card.stage == .new),
                 comparisonExpression: nil,
                 contrastScript: nil,
@@ -903,8 +888,8 @@ final class AppStore {
             return
         }
 
-        // 2. Local-only choice exercises (Noun Article, Government) -> Rejected immediately
-        if exercise.type == .nounArticle || exercise.type == .government {
+        // 2. Choices whose other options are known to be wrong -> Rejected immediately
+        if exercise.type == .nounArticle || exercise.type == .government || !exercise.optionNotes.isEmpty {
             Haptics.error()
             let affects = shouldAffectSchedule(for: exercise.card, mode: session.mode)
             applyScheduleOutcome(for: exercise.card.id, quality: 1, session: &session)
@@ -914,7 +899,7 @@ final class AppStore {
                 status: .notQuite,
                 learnerAnswer: trimmed,
                 correctedAnswer: exercise.expectedAnswer,
-                explanation: "Expected exact grammar form: \(exercise.expectedAnswer).",
+                explanation: exercise.optionNotes[trimmed] ?? "Expected exact grammar form: \(exercise.expectedAnswer).",
                 scheduleNote: "Reset to Relearning · retry in 10 minutes",
                 comparisonExpression: nil,
                 contrastScript: nil,
@@ -1789,6 +1774,18 @@ final class AppStore {
         }
     }
 
+    func setTutorReview(_ allowed: Bool) async {
+        guard !isSavingTutorReview else { return }
+        isSavingTutorReview = true
+        tutorReviewError = nil
+        defer { isSavingTutorReview = false }
+        do {
+            tutorReviewAllowed = try await apiClient.setTutorReview(allowed, config: connectionConfig)
+        } catch {
+            tutorReviewError = "Not saved. Check your connection and try again."
+        }
+    }
+
     func resolveProposal(messageId: UUID, language: LanguageCode, approve: Bool) {
         guard var thread = tutorThreads[language],
               let idx = thread.firstIndex(where: { $0.id == messageId }),
@@ -2006,6 +2003,8 @@ final class AppStore {
                 return fallbackCards.first { $0.language.isReferenceGrammarPack && !$0.verbForms.isEmpty }
             case .government:
                 return fallbackCards.first { $0.language.isReferenceGrammarPack && $0.kind == .verbWithGovernment && $0.government != nil }
+            case .gapChoice:
+                return langCards.first { $0.choices?.gaps.isEmpty == false } ?? langCards.first
             case .recognitionTargetToNative, .recognitionNativeToTarget:
                 return langCards.first { $0.stage == .new } ?? langCards.first
             case .recall:
@@ -2024,7 +2023,6 @@ final class AppStore {
     }
 
     private func buildExerciseOfSpecificType(_ chosenType: ExerciseType, for card: Card, session: ActiveSessionState) -> Exercise {
-        let sameLanguageCards = cards(for: card.language, activeOnly: false).filter { $0.id != card.id }
         switch chosenType {
         case .cloze:
             if let cloze = card.cloze {
@@ -2086,10 +2084,10 @@ final class AppStore {
                 )
             }
         case .government:
-            let gov = card.government ?? "an + Akk"
+            let gov = ChoiceOptions.shortCase(card.government ?? "an + Akk")
             let verbHead = card.visibleForm.components(separatedBy: " ").first ?? card.visibleForm
             let isDirect = gov.lowercased().contains("no preposition")
-            let options = isDirect ? ["Akk", "Dat", "Gen", "Nom"] : [gov, "über + Akk", "mit + Dat", "für + Akk"].uniqued().shuffled()
+            let options = isDirect ? ["Akk", "Dat", "Gen", "Nom"] : ChoiceOptions.government(gov)
             let expected = isDirect ? (gov.components(separatedBy: " ").first ?? "Akk") : gov
             return Exercise(
                 id: UUID(), card: card, type: .government,
@@ -2102,25 +2100,11 @@ final class AppStore {
                 expectedAnswer: expected, acceptedExactForms: [expected]
             )
         case .recognitionTargetToNative:
-            let distractors = sameLanguageCards.prefix(3).map { $0.translation }
-            return Exercise(
-                id: UUID(), card: card, type: .recognitionTargetToNative,
-                promptTitle: "What does this mean?", promptMain: card.visibleForm,
-                situationHint: nil, shapeHint: nil,
-                grammarMetaPrimary: "\(card.language.shortCode) → RU", grammarMetaSecondary: nil,
-                answerLanguage: card.language, options: ([card.translation] + distractors).shuffled(),
-                expectedAnswer: card.translation, acceptedExactForms: [card.translation]
-            )
+            return recognitionExercise(for: card)
         case .recognitionNativeToTarget:
-            let distractors = sameLanguageCards.prefix(3).map { $0.visibleForm }
-            return Exercise(
-                id: UUID(), card: card, type: .recognitionNativeToTarget,
-                promptTitle: "How do you say in \(card.language.displayName)?", promptMain: card.translation,
-                situationHint: nil, shapeHint: nil,
-                grammarMetaPrimary: "RU → \(card.language.shortCode)", grammarMetaSecondary: nil,
-                answerLanguage: card.language, options: ([card.visibleForm] + distractors).shuffled(),
-                expectedAnswer: card.visibleForm, acceptedExactForms: [card.visibleForm]
-            )
+            return reverseRecognitionExercise(for: card)
+        case .gapChoice:
+            return gapChoiceExercise(for: card) ?? recognitionExercise(for: card)
         case .recall:
             break
         }
@@ -2193,6 +2177,8 @@ final class AppStore {
         } else {
             // Return cleanly to demo mock dataset
             learnerName = nil
+            tutorReviewAllowed = nil
+            talkAvailable = false
             serverStatsOverall = nil
             serverStatsByDeck = [:]
             decks = MockData.makeDecks()
@@ -2467,6 +2453,8 @@ final class AppStore {
         learnerName = dto.learner.name
         serverAIGradingAvailable = dto.learner.aiGradingAvailable
         serverTutorAvailable = dto.learner.tutorAvailable ?? true
+        tutorReviewAllowed = dto.learner.tutorReview
+        talkAvailable = dto.learner.talkAvailable ?? false
 
         let mappedDecks: [Deck] = dto.decks.compactMap { d in
             let lang = LanguageCode(rawValue: d.language.lowercased()) ?? .de
@@ -2532,6 +2520,7 @@ final class AppStore {
                 acceptedAliases: c.acceptedAliases,
                 demoSynonyms: [:],
                 demoTypoHint: nil,
+                choices: c.choices,
                 status: status,
                 stage: stage,
                 streak: c.streak,

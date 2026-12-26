@@ -7,12 +7,10 @@ from typing import Any
 
 from psycopg import AsyncConnection
 
-from .. import db
+from .. import choices
 from ..languages import ExerciseContext, language_spec
 from ..models import Word
 from .base import CheckResult, GeneratedExercise, display_lemma
-
-N_OPTIONS = 4
 
 
 async def generate(
@@ -21,33 +19,11 @@ async def generate(
     rng: random.Random,
     context: ExerciseContext,
 ):
-    word_id = getattr(word, "db_id", 0)
-    distractors = await db.sample_words(
-        conn,
-        user_id=context.user_id,
-        language=context.language,
-        kind=word.kind,
-        exclude_id=word_id,
-        limit=N_OPTIONS - 1,
+    distractors = await choices.similar_options(
+        conn, word, rng, user_id=context.user_id, language=context.language, option=display_lemma
     )
-    if len(distractors) < N_OPTIONS - 1:
-        seen = {display_lemma(candidate) for candidate in distractors}
-        candidates = await db.sample_words(
-            conn,
-            user_id=context.user_id,
-            language=context.language,
-            exclude_id=word_id,
-            limit=N_OPTIONS * 2,
-        )
-        for candidate in candidates:
-            candidate_lemma = display_lemma(candidate)
-            if candidate_lemma not in seen:
-                distractors.append(candidate)
-                seen.add(candidate_lemma)
-            if len(distractors) == N_OPTIONS - 1:
-                break
     visible_word = display_lemma(word)
-    options = [display_lemma(candidate) for candidate in distractors] + [visible_word]
+    options = [*distractors, visible_word]
     rng.shuffle(options)
     correct_idx = options.index(visible_word)
     prompt_name = language_spec(context.language).prompt_name_ru

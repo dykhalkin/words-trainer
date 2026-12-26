@@ -119,6 +119,29 @@ final class APIClient {
         return try JSONDecoder().decode(ResolveProposalResponseDTO.self, from: data)
     }
 
+    func setTutorReview(_ allowed: Bool, config: ServerConnectionConfig) async throws -> Bool {
+        var request = try makeRequest(path: "/api/v1/privacy", method: "POST", config: config)
+        request.httpBody = try JSONEncoder().encode(PrivacyDTO(tutorReview: allowed))
+        let data = try await perform(request)
+        return try JSONDecoder().decode(PrivacyDTO.self, from: data).tutorReview
+    }
+
+    func talkToday(config: ServerConnectionConfig) async throws -> TalkTodayDTO {
+        let request = try makeRequest(path: "/api/v1/talk", method: "GET", config: config)
+        return try JSONDecoder().decode(TalkTodayDTO.self, from: try await perform(request, using: aiSession))
+    }
+
+    func startTalk(id: String, config: ServerConnectionConfig) async throws -> TalkCallDTO {
+        let request = try makeRequest(path: "/api/v1/talk/\(id)/start", method: "POST", config: config)
+        return try JSONDecoder().decode(TalkCallDTO.self, from: try await perform(request, using: aiSession))
+    }
+
+    /// The status is "processing" until the result is ready.
+    func finishTalk(id: String, config: ServerConnectionConfig) async throws -> TalkOutcomeDTO {
+        let request = try makeRequest(path: "/api/v1/talk/\(id)/finish", method: "POST", config: config)
+        return try JSONDecoder().decode(TalkOutcomeDTO.self, from: try await perform(request, using: aiSession))
+    }
+
     private func makeRequest(path: String, method: String, config: ServerConnectionConfig) throws -> URLRequest {
         guard config.isConfigured, let base = config.normalizedBaseURL else {
             throw APIClientError.notConfigured

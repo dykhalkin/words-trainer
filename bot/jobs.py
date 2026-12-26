@@ -8,8 +8,9 @@ from typing import Any, Awaitable, Callable
 
 from aiogram import Bot
 
-from vocab import db, jobs, scheduler
+from vocab import db, jobs, scheduler, tutor_review
 
+from .choices import ChoiceService, run_choice_cycle
 from .curator import CuratorService, run_digest_cycle, run_plan_cycle
 from .push import run_push_cycle
 
@@ -17,9 +18,20 @@ logger = logging.getLogger(__name__)
 Job = Callable[[], Awaitable[Any]]
 
 
+async def clean_up(database: db.Database) -> dict[str, int]:
+    return {
+        "sessions": await scheduler.close_idle_sessions(database),
+        "tutor_conversations": await tutor_review.delete_old(database),
+    }
+
+
 class BotJobRunner:
     def __init__(
-        self, database: db.Database, bot: Bot, curator: CuratorService
+        self,
+        database: db.Database,
+        bot: Bot,
+        curator: CuratorService,
+        choice_service: ChoiceService,
     ) -> None:
         self.database = database
         self.registry: dict[str, Job] = {
@@ -28,7 +40,8 @@ class BotJobRunner:
             "reminder_refresh": lambda: run_plan_cycle(curator, database),
             "weekly_digest": lambda: run_digest_cycle(curator, bot, database),
             "task_sweep": lambda: scheduler.sweep_expired(database),
-            "session_cleanup": lambda: scheduler.close_idle_sessions(database),
+            "session_cleanup": lambda: clean_up(database),
+            "choice_sets": lambda: run_choice_cycle(choice_service, database),
         }
 
     async def _execute(self, row: dict[str, Any]) -> None:

@@ -73,6 +73,35 @@ like Ollama default to $0/$0). After changing a model or price, restart the bot/
 verify reconciled `llm_usage` rows. The grader has no tools or chat history and never writes
 reviews or progress; core does so only after validating its structured verdict.
 
+### Tutor reviews
+
+See [tutor-review.md](tutor-review.md).
+
+### Hard choice questions (Codex)
+
+The `choice_sets` job writes and checks questions with the Codex CLI on the owner's ChatGPT
+subscription. Set `CODEX_PATH` (for example `/opt/homebrew/bin/codex`) to switch it on; without it
+nothing is prepared. It runs between midnight and 7:00, 10 cards per request pair, 50 cards a night.
+After a failure it waits until the next night. If `cli.py job runs --name choice_sets` shows that
+Codex did not answer, run `codex logout` and `codex login`. Before adding more customers, check that
+the subscription's terms allow this use.
+
+### Voice lessons (Talk)
+
+Talk runs on ElevenLabs and needs `ELEVENLABS_API_KEY` (with access to agents) and
+`ELEVENLABS_AGENT_ID` in the env file, plus `ANTHROPIC_API_KEY` for the result after each call. The
+app hides Talk without them. Each lesson sends its own instructions, so the agent holds only the
+voice and call settings from `agent_config()` in `bot/talk.py`.
+
+```bash
+uv run python cli.py tutor talk-agent                          # create the agent or update its settings
+uv run python cli.py --user NAME user settings --talk-minutes 20   # live minutes a day; 0 switches Talk off
+```
+
+A new agent id has to be added to the env file by hand; restart the API afterwards. Only calls cost
+ElevenLabs credits, about $0.09 a minute. The result costs about $0.01 to $0.03 from the learner's
+monthly AI budget.
+
 ### Claude tutor chat
 
 `TUTOR_PROVIDER=anthropic` plus `ANTHROPIC_API_KEY` moves only the tutor chat, in both Telegram

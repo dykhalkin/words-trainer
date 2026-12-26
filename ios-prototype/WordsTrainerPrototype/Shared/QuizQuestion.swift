@@ -13,6 +13,7 @@ struct QuizQuestion: Codable, Identifiable, Hashable {
     let answer: String
     let solution: String    // "der Vertrag = договор"
     let example: String
+    var notes: [String: String]? = nil // why each option is right or wrong
 
     /// Carries the whole question, because the prepared list changes when the app opens.
     var url: URL? {

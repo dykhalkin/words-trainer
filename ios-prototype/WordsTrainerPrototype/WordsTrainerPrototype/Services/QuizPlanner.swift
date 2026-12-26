@@ -84,8 +84,11 @@ enum QuizPlanner {
 
     // MARK: What
 
-    /// One question for each date: missed words first, then due and difficult ones.
-    static func questions(for dates: [Date], cards: [Card], memory: QuizMemory) -> [QuizQuestion?] {
+    /// One question for each date: missed words first, then due and difficult ones. The widget is
+    /// too small for `sentences`.
+    static func questions(
+        for dates: [Date], cards: [Card], memory: QuizMemory, sentences: Bool = true
+    ) -> [QuizQuestion?] {
         let active = cards.filter { $0.status == .active }
         let studied = active.filter { $0.stage != .new }
         let pool = (studied.isEmpty ? active : studied)
@@ -103,7 +106,7 @@ enum QuizPlanner {
             let ordered = [retry, unused].compactMap { $0 }
                 + pool.filter(rested).sorted { last[$0.id] ?? .distantPast < last[$1.id] ?? .distantPast }
             for card in ordered {
-                if let question = question(for: card, among: active) {
+                if let question = question(for: card, among: active, sentences: sentences) {
                     last[card.id] = date
                     missed[card.id] = nil
                     return question
@@ -117,24 +120,25 @@ enum QuizPlanner {
         (card.stage == .relearning ? 4 : 0) + (card.isDue ? 3 : 0) + min(3, Double(card.lapses) * 0.75)
     }
 
-    static func question(for card: Card, among cards: [Card]) -> QuizQuestion? {
+    static func question(for card: Card, among cards: [Card], sentences: Bool) -> QuizQuestion? {
         let meaning = short(card.translation)
         if card.kind == .noun, !card.isPluralRecall, let article = card.article, let noun = card.singularBare,
            ["der", "die", "das"].contains(article), Bool.random() {
             return make(card, "noun_article", "der, die or das?", noun, meaning, ["der", "die", "das"], article)
         }
-        let others = cards.filter {
-            $0.id != card.id && $0.language == card.language && meanings($0).isDisjoint(with: meanings(card))
+        if sentences, let gap = card.choices?.gaps.randomElement() {
+            // Three options fit under a notification.
+            let options = ([gap.answer] + gap.wrong.shuffled().prefix(2).map(\.text)).shuffled()
+            var question = make(card, "gap_choice", "Which one fits?", gap.sentence, nil, options, gap.answer)
+            question.notes = Dictionary(options.map { ($0, gap.explanation(for: $0) ?? "") }) { first, _ in first }
+            return question
         }
-        // Words of the same kind make the wrong answers plausible.
-        let similar = others.filter { $0.kind == card.kind }.shuffled() + others.filter { $0.kind != card.kind }.shuffled()
         let toNative = Bool.random()
         let answer = toNative ? meaning : card.visibleForm
-        var wrong: [String] = []
-        for other in similar where wrong.count < 2 {
-            let option = toNative ? short(other.translation) : other.visibleForm
-            if option != answer, !wrong.contains(option) { wrong.append(option) }
-        }
+        let prepared = toNative ? (card.choices?.meanings ?? []).map { short($0.text) }.filter { $0 != answer } : []
+        let wrong = prepared.count >= 2
+            ? Array(Set(prepared).shuffled().prefix(2))
+            : ChoiceOptions.similar(to: card, among: cards, option: { toNative ? short($0.translation) : $0.visibleForm }, count: 2)
         guard wrong.count == 2 else { return nil }
         let options = ([answer] + wrong).shuffled()
         return toNative
@@ -151,11 +155,6 @@ enum QuizPlanner {
             options: options, answer: answer, solution: "\(card.visibleForm) = \(short(card.translation))",
             example: card.example
         )
-    }
-
-    private static func meanings(_ card: Card) -> Set<String> {
-        Set(card.translation.lowercased().components(separatedBy: CharacterSet(charactersIn: ";,/"))
-            .map { $0.trimmingCharacters(in: .whitespaces) })
     }
 
     /// Notification buttons are narrow: the first meanings that fit.
