@@ -95,6 +95,7 @@ enum QuizPlanner {
             .map { (card: $0, rank: rank($0) + Double.random(in: 0..<1)) }
             .sorted { $0.rank > $1.rank }
             .map(\.card)
+        let options = ChoiceOptions.Pool(active)
         var last = memory.asked
         var missed = memory.missed
         return dates.map { date in
@@ -106,7 +107,7 @@ enum QuizPlanner {
             let ordered = [retry, unused].compactMap { $0 }
                 + pool.filter(rested).sorted { last[$0.id] ?? .distantPast < last[$1.id] ?? .distantPast }
             for card in ordered {
-                if let question = question(for: card, among: active, sentences: sentences) {
+                if let question = question(for: card, among: options, sentences: sentences) {
                     last[card.id] = date
                     missed[card.id] = nil
                     return question
@@ -120,7 +121,7 @@ enum QuizPlanner {
         (card.stage == .relearning ? 4 : 0) + (card.isDue ? 3 : 0) + min(3, Double(card.lapses) * 0.75)
     }
 
-    static func question(for card: Card, among cards: [Card], sentences: Bool) -> QuizQuestion? {
+    static func question(for card: Card, among others: ChoiceOptions.Pool, sentences: Bool) -> QuizQuestion? {
         let meaning = short(card.translation)
         if card.kind == .noun, !card.isPluralRecall, let article = card.article, let noun = card.singularBare,
            ["der", "die", "das"].contains(article), Bool.random() {
@@ -138,7 +139,9 @@ enum QuizPlanner {
         let prepared = toNative ? (card.choices?.meanings ?? []).map { short($0.text) }.filter { $0 != answer } : []
         let wrong = prepared.count >= 2
             ? Array(Set(prepared).shuffled().prefix(2))
-            : ChoiceOptions.similar(to: card, among: cards, option: { toNative ? short($0.translation) : $0.visibleForm }, count: 2)
+            // Nothing checks a quiz answer again, so a synonym must never count as wrong.
+            : others.similar(
+                to: card, option: { toNative ? short($0.translation) : $0.visibleForm }, count: 2, mayShareMeaning: false)
         guard wrong.count == 2 else { return nil }
         let options = ([answer] + wrong).shuffled()
         return toNative

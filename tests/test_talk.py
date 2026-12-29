@@ -160,7 +160,7 @@ class TalkTests(unittest.IsolatedAsyncioTestCase):
             # The call is still running: all its minutes are reserved and no second one can start.
             self.voice.status = "in-progress"
             state = (await client.get(TALK, headers=OWNER)).json()
-            self.assertEqual(state["seconds_left"], 0)
+            self.assertEqual((state["seconds_left"], state["call_open"]), (0, True))
             second = f"{TALK}/{state['lesson']['id']}/start"
             self.assertEqual((await client.post(second, headers=OWNER)).status_code, 409)
 
@@ -171,6 +171,35 @@ class TalkTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await client.post(second, headers=OWNER)).status_code, 409)
             await self.sql("UPDATE talk_lessons SET started_at = started_at - interval '1 day'")
             self.assertEqual((await client.get(TALK, headers=OWNER)).json()["seconds_left"], 600)
+
+    async def test_next_lesson_builds_on_a_call_recovered_later(self) -> None:
+        async with http(self.app(review(self.ids))) as client:
+            lesson = (await client.get(TALK, headers=OWNER)).json()["lesson"]
+            url = f"{TALK}/{lesson['id']}"
+            await client.post(f"{url}/start", headers=OWNER)
+            # The app was closed during the call. Opening it again prepares a lesson too early.
+            early = (await client.get(TALK, headers=OWNER)).json()
+            self.assertEqual((early["waiting_for_result"], early["call_open"]), (lesson["id"], False))
+            await client.post(f"{url}/finish", headers=OWNER)
+            plan = (await client.get(TALK, headers=OWNER)).json()["lesson"]["plan"]
+            self.assertEqual(plan["mission"], "You call a taxi.")
+            self.assertEqual(plan["recap"]["corrections"][0]["said"], "ich warte auf dem Bus")
+
+    async def test_result_that_cannot_be_made_can_be_skipped(self) -> None:
+        async with http(self.app(message([], "refusal"))) as client:
+            lesson = (await client.get(TALK, headers=OWNER)).json()["lesson"]
+            url = f"{TALK}/{lesson['id']}"
+            self.assertEqual((await client.post(f"{url}/skip", headers=OWNER)).status_code, 404)
+            await client.post(f"{url}/start", headers=OWNER)
+            self.assertEqual((await client.post(f"{url}/finish", headers=OWNER)).status_code, 503)
+            self.assertEqual((await client.post(f"{url}/skip", headers=SPOUSE)).status_code, 404)
+            self.assertEqual((await client.post(f"{url}/skip", headers=OWNER)).status_code, 200)
+            state = (await client.get(TALK, headers=OWNER)).json()
+            self.assertIsNone(state["waiting_for_result"])
+            self.assertEqual(state["seconds_left"], 360)  # The minutes were still used.
+            again = await client.post(f"{TALK}/{state['lesson']['id']}/start", headers=OWNER)
+            self.assertEqual(again.status_code, 200)
+            self.assertEqual(len(self.requests), 1)
 
     async def test_a_call_that_never_connected_costs_nothing(self) -> None:
         async with http(self.app()) as client:

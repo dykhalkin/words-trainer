@@ -38,7 +38,12 @@ struct TalkView: View {
     }
 
     private func close() {
-        if currentCall == nil { dismiss() } else { askToLeave = true }
+        if currentCall == nil {
+            model.close()
+            dismiss()
+        } else {
+            askToLeave = true
+        }
     }
 
     @ViewBuilder
@@ -55,6 +60,9 @@ struct TalkView: View {
                 Text(text)
             } actions: {
                 Button("Try again") { Task { await model.load() } }.buttonStyle(.bordered)
+                if model.canSkipResult {
+                    Button("Continue without this result") { Task { await model.skipResult() } }
+                }
             }
         case .recap:
             if let recap = model.plan?.recap { recapStep(recap) }

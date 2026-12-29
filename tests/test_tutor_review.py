@@ -69,10 +69,10 @@ class TutorReviewTests(unittest.IsolatedAsyncioTestCase):
 
     def test_private_details_and_signals(self) -> None:
         text = ("Anna, a.b@example.com, +49 170 1234567, DE89 3704 0044 0532 0130 00, "
-                "https://x.de/1 am 26.12. um 10:30")
+                "https://x.de/1 www.foo.de/profil foo.de/profil foo.de am 26.12. um 10:30, z.B. morgen")
         self.assertEqual(
             tutor_review.hide_private_details(text, "anna"),
-            "[name], [email], [number], [account], [link] am 26.12. um 10:30",
+            "[name], [email], [number], [account], [link] [link] [link] [link] am 26.12. um 10:30, z.B. morgen",
         )
         signals = tutor_review.measure(turns(
             "Wie heißt das? Und warum?", "Ich habe nicht verstanden", "wort " * 46, "Ja, gut."
@@ -135,15 +135,18 @@ class TutorReviewTests(unittest.IsolatedAsyncioTestCase):
                 {"role": "user", "message": "Hi", "time_in_call_secs": 2},
             ]})
 
-        async def load() -> dict[str, int]:
+        async def load(agent: str = "a") -> dict[str, int]:
             user = await words.get_user(self.database, "anna")
-            return await import_conversations(self.database, user, api_key="key", agent_id="a",
+            return await import_conversations(self.database, user, api_key="key", agent_id=agent,
+                                              talk_agent_id="shared",
                                               transport=httpx.MockTransport(answer))
 
         with self.assertRaises(PermissionError):
             await load()
         await tutor_review.set_permission(
             self.database, self.anna["id"], True, since=NOW - timedelta(hours=1))
+        with self.assertRaises(PermissionError):
+            await load("shared")
         self.assertEqual(await load(), {"saved": 1, "already_saved": 0, "skipped": 1})
         self.assertEqual(await load(), {"saved": 0, "already_saved": 1, "skipped": 1})
         found = await tutor_review.export(self.database)

@@ -522,6 +522,8 @@ def create_app(
                 "seconds_left": await talk.seconds_left(database_instance, user_id),
                 "minutes_per_day": learner["talk_minutes_per_day"],
                 "waiting_for_result": await talk.without_result(database_instance, user_id),
+                # Its minutes stay reserved until the voice service says how long it was.
+                "call_open": bool(await talk.running(database_instance, user_id)),
                 "lesson": serialize_talk(lesson) if lesson else None,
             }
         )
@@ -566,6 +568,16 @@ def create_app(
         if lesson is None:
             return JSONResponse({"error": "lesson_not_found"}, status_code=404)
         return JSONResponse(serialize_talk(lesson))
+
+    async def talk_skip(request: Request) -> JSONResponse:
+        learner = await _authenticate(request, database_instance, cfg)
+        if not learner:
+            return _unauthorized()
+        if not await talk.skip_result(
+            database_instance, int(learner["id"]), request.path_params["lesson_id"]
+        ):
+            return JSONResponse({"error": "lesson_not_found"}, status_code=404)
+        return JSONResponse({"status": "finished"})
 
     async def privacy(request: Request) -> JSONResponse:
         learner = await _authenticate(request, database_instance, cfg)
@@ -792,6 +804,7 @@ def create_app(
         Route("/api/v1/talk", talk_lesson, methods=["GET"]),
         Route("/api/v1/talk/{lesson_id}/start", talk_start, methods=["POST"]),
         Route("/api/v1/talk/{lesson_id}/finish", talk_finish, methods=["POST"]),
+        Route("/api/v1/talk/{lesson_id}/skip", talk_skip, methods=["POST"]),
         Route("/api/v1/privacy", privacy, methods=["POST"]),
         Route("/api/v1/sync/reviews", sync_reviews, methods=["POST"]),
     ]

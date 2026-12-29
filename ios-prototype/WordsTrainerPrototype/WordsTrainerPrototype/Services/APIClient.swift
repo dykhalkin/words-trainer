@@ -142,6 +142,11 @@ final class APIClient {
         return try JSONDecoder().decode(TalkOutcomeDTO.self, from: try await perform(request, using: aiSession))
     }
 
+    /// Goes on without the result of a call that couldn't be checked.
+    func skipTalkResult(id: String, config: ServerConnectionConfig) async throws {
+        _ = try await perform(try makeRequest(path: "/api/v1/talk/\(id)/skip", method: "POST", config: config), using: aiSession)
+    }
+
     private func makeRequest(path: String, method: String, config: ServerConnectionConfig) throws -> URLRequest {
         guard config.isConfigured, let base = config.normalizedBaseURL else {
             throw APIClientError.notConfigured

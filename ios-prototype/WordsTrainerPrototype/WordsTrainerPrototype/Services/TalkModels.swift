@@ -5,9 +5,12 @@ struct TalkTodayDTO: Decodable {
     let minutesPerDay: Int
     let waitingForResult: String?
     let lesson: TalkLessonDTO?
+    /// A call is not closed yet, so its minutes are still reserved.
+    let callOpen: Bool?
 
     enum CodingKeys: String, CodingKey {
         case lesson
+        case callOpen = "call_open"
         case secondsLeft = "seconds_left"
         case minutesPerDay = "minutes_per_day"
         case waitingForResult = "waiting_for_result"

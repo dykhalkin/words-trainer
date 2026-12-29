@@ -261,7 +261,8 @@ async def command_tutor(database: db.Database, args: argparse.Namespace) -> Any:
     from bot.voice_import import import_conversations
 
     return await import_conversations(
-        database, user, api_key=setting("ELEVENLABS_API_KEY"), agent_id=args.agent
+        database, user, api_key=setting("ELEVENLABS_API_KEY"), agent_id=args.agent,
+        talk_agent_id=setting("ELEVENLABS_AGENT_ID"),
     )
 
 

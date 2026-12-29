@@ -21,7 +21,12 @@ NOT_UNDERSTOOD = re.compile(
 )
 PRIVATE_DETAILS = (
     (re.compile(r"\S+@\S+\.\w+"), "[email]"),
-    (re.compile(r"https?://\S+"), "[link]"),
+    # Also without http://: "www.foo.de", "foo.de/profil" and "foo.de".
+    (re.compile(
+        r"(?:https?://|www\.)\S+|\b(?:[\w-]+\.)+[a-z]{2,}/\S*|"
+        r"\b(?:[\w-]+\.)+(?:de|at|ch|com|org|net|eu|io|app|info|ru|me)\b",
+        re.IGNORECASE,
+    ), "[link]"),
     (re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,}(?: ?[A-Z0-9]{1,3})?\b"), "[account]"),
     (re.compile(r"\+?\d(?:[\s()/.-]?\d){6,}"), "[number]"),
 )

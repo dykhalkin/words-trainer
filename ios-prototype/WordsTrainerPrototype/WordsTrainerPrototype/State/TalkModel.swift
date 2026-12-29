@@ -19,6 +19,9 @@ final class TalkModel {
     private(set) var today: TalkTodayDTO?
     private(set) var microphoneDenied = false
     private(set) var isStarting = false
+    /// The check of a finished call failed; the learner may go on without it.
+    private(set) var canSkipResult = false
+    @ObservationIgnored private var isClosed = false
     /// A finished call whose result still has to be fetched.
     @ObservationIgnored private var openLesson: String?
     @ObservationIgnored private let config: ServerConnectionConfig
@@ -33,6 +36,7 @@ final class TalkModel {
 
     func load() async {
         stage = .loading
+        canSkipResult = false
         do {
             let today = try await api.talkToday(config: config)
             self.today = today
@@ -42,6 +46,10 @@ final class TalkModel {
             }
             guard let plan = today.lesson?.plan else {
                 stage = .problem("Add a few German cards first. Talk builds each lesson from them.")
+                return
+            }
+            guard today.callOpen != true else {
+                stage = .problem("Your last call is still being closed. Try again in a few minutes.")
                 return
             }
             guard today.secondsLeft >= 60 else {
@@ -56,6 +64,21 @@ final class TalkModel {
         }
     }
 
+    /// The screen is gone: a call that is still being prepared must not open.
+    func close() { isClosed = true }
+
+    func skipResult() async {
+        guard let id = openLesson else { return }
+        stage = .loading
+        do {
+            try await api.skipTalkResult(id: id, config: config)
+            openLesson = nil
+            await load()
+        } catch {
+            stage = .problem("Couldn't skip the result. Check your connection and try again.")
+        }
+    }
+
     func showWords() { stage = .words }
     func showGoal() { stage = .goal }
 
@@ -64,9 +87,10 @@ final class TalkModel {
         isStarting = true
         defer { isStarting = false }
         microphoneDenied = !(await VoiceCall.microphoneAllowed())
-        guard !microphoneDenied else { return }
+        guard !microphoneDenied, !isClosed else { return }
         do {
             let call = VoiceCall(call: try await api.startTalk(id: lesson.id, config: config))
+            guard !isClosed else { return }
             openLesson = lesson.id
             stage = .calling(call)
             try call.start()
@@ -91,6 +115,7 @@ final class TalkModel {
     func fetchResult() async {
         guard let id = openLesson else { return }
         stage = .checking
+        canSkipResult = false
         do {
             for _ in 0..<40 {
                 let outcome = try await api.finishTalk(id: id, config: config)
@@ -105,8 +130,10 @@ final class TalkModel {
         } catch is CancellationError {
         } catch APIClientError.aiUnavailable(let detail) where detail.contains("budget_exceeded") {
             stage = .problem("Your monthly tutor budget is used up, so this call can't be checked now.")
+            canSkipResult = true
         } catch {
             stage = .problem("Couldn't get your result. Your call is saved, so try again in a moment.")
+            canSkipResult = true
         }
     }
 }

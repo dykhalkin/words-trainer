@@ -654,7 +654,8 @@ Available for German where the entry point can hold a live call.
 - **Daily limit**: live minutes per learner and local day, 10 by default, set by the owner from 0
   (off) to 60. A single call lasts at most 20 minutes. Only one call can run at a time. A call that
   never connected uses no minutes. The tutor is told shortly before time is up, so it can finish.
-- If the connection or the app is lost, the result can still be fetched for 6 days.
+- If the connection or the app is lost, the result can still be fetched for 6 days. If it cannot be
+  made, the learner can continue without it. The next lesson always builds on the latest result.
 - The voice service keeps no sound recording and deletes the text after 7 days. The full transcript is
   kept only if the learner allowed reviews (10.1); the result stays with the learner's data.
 

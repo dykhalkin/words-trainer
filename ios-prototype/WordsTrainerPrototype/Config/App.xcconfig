@@ -3,7 +3,7 @@
 DEVELOPMENT_TEAM =
 // The app's version, always MAJOR.MINOR.PATCH (SemVer): PATCH for fixes, MINOR for new features,
 // MAJOR for changes that break compatibility. Each released version has an entry in CHANGELOG.md.
-MARKETING_VERSION = 0.5.0
+MARKETING_VERSION = 0.5.1
 // Local builds only; scripts/testflight.sh gives every upload the next number.
 CURRENT_PROJECT_VERSION = 1
 APP_BUNDLE_ID = com.dykhalkin.ailang

@@ -2,25 +2,50 @@ import Foundation
 
 /// Wrong options from the learner's own cards, for a card without a prepared set.
 enum ChoiceOptions {
-    /// Words that look alike are the ones people mix up. A card that shares a translation may be a
-    /// second right answer, so it is only used when there are too few others.
-    static func similar(
-        to card: Card, among cards: [Card], option: (Card) -> String, count: Int = 3
-    ) -> [String] {
-        let own = meanings(card)
-        let ranked = cards
-            .filter { $0.id != card.id && $0.language == card.language && $0.status == .active }
-            .map { other in
-                let suits = (own.isDisjoint(with: meanings(other)) ? 2 : 0) + (other.kind == card.kind ? 1 : 0)
-                return (card: other, suits: suits, likeness: likeness(headword(card), headword(other)))
+    /// The learner's active cards with what comparing them needs, worked out once for many questions.
+    struct Pool {
+        fileprivate struct Entry {
+            let card: Card
+            let meanings: Set<String>
+            let pairs: Set<UInt64>
+        }
+
+        private let entries: [Entry]
+
+        init(_ cards: [Card]) {
+            entries = cards.filter { $0.status == .active }.map(ChoiceOptions.entry)
+        }
+
+        /// Words that look alike are the ones people mix up. A card that shares a translation may be
+        /// a second right answer: it is used only when there are too few others, or never if the
+        /// answer can't be checked for that.
+        func similar(
+            to card: Card, option: (Card) -> String, count: Int = 3, mayShareMeaning: Bool = true
+        ) -> [String] {
+            let own = ChoiceOptions.entry(card)
+            let ranked = entries
+                .filter { $0.card.id != card.id && $0.card.language == card.language }
+                .compactMap { other -> (card: Card, suits: Int, likeness: Double)? in
+                    let differs = own.meanings.isDisjoint(with: other.meanings)
+                    guard differs || mayShareMeaning else { return nil }
+                    return (other.card, (differs ? 2 : 0) + (other.card.kind == card.kind ? 1 : 0),
+                            ChoiceOptions.likeness(own.pairs, other.pairs))
+                }
+                .sorted { ($0.suits, $0.likeness) > ($1.suits, $1.likeness) }
+            var seen: Set<String> = [option(card)]
+            var nearest: [(text: String, suits: Int)] = []
+            for other in ranked where nearest.count < count * 2 {
+                let text = option(other.card)
+                if seen.insert(text).inserted { nearest.append((text, other.suits)) }
             }
-            .sorted { ($0.suits, $0.likeness) > ($1.suits, $1.likeness) }
-        var seen: Set<String> = [option(card)]
-        let nearest = ranked.filter { seen.insert(option($0.card)).inserted }.prefix(count * 2)
-        let best = nearest.filter { $0.suits == 3 }
-        // The nearest ones, not always the same three; less suitable ones only fill empty places.
-        let pool = best.count >= count ? best.shuffled() : Array(nearest)
-        return pool.prefix(count).map { option($0.card) }
+            let best = nearest.filter { $0.suits == 3 }
+            // The nearest ones, not always the same three; less suitable ones only fill empty places.
+            return (best.count >= count ? best.shuffled() : nearest).prefix(count).map(\.text)
+        }
+    }
+
+    static func similar(to card: Card, among cards: [Card], option: (Card) -> String) -> [String] {
+        Pool(cards).similar(to: card, option: option)
     }
 
     /// The same preposition with the other case is the real trap, then other common pairs.
@@ -49,16 +74,16 @@ enum ChoiceOptions {
             .map { $0.trimmingCharacters(in: .whitespaces) })
     }
 
-    private static func headword(_ card: Card) -> [Character] {
-        Array((card.singularBare ?? card.visibleForm).lowercased())
+    fileprivate static func entry(_ card: Card) -> Pool.Entry {
+        let letters = (card.singularBare ?? card.visibleForm).lowercased().unicodeScalars.map { UInt64($0.value) }
+        return Pool.Entry(
+            card: card, meanings: meanings(card), pairs: Set(zip(letters, letters.dropFirst()).map { $0 << 32 | $1 })
+        )
     }
 
     /// Shared letter pairs, from 0 to 1.
-    private static func likeness(_ left: [Character], _ right: [Character]) -> Double {
-        func pairs(_ word: [Character]) -> Set<String> {
-            Set(zip(word, word.dropFirst()).map { String([$0, $1]) })
-        }
-        let (a, b) = (pairs(left), pairs(right))
-        return a.isEmpty || b.isEmpty ? 0 : 2 * Double(a.intersection(b).count) / Double(a.count + b.count)
+    fileprivate static func likeness(_ a: Set<UInt64>, _ b: Set<UInt64>) -> Double {
+        guard !a.isEmpty, !b.isEmpty else { return 0 }
+        return 2 * Double(a.count { b.contains($0) }) / Double(a.count + b.count)
     }
 }

@@ -27,12 +27,15 @@ async def import_conversations(
     *,
     api_key: str,
     agent_id: str,
+    talk_agent_id: str | None = None,
     min_seconds: int = 30,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> dict[str, int]:
     """Only for an agent that this one learner talks to: ElevenLabs does not know who called."""
     if learner["tutor_review_since"] is None:
         raise PermissionError("this learner has not allowed reviews of tutor conversations")
+    if agent_id == talk_agent_id:
+        raise PermissionError("learners share the Talk agent; its calls are saved by themselves")
     counts = {"saved": 0, "already_saved": 0, "skipped": 0}
     async with httpx.AsyncClient(
         headers={"xi-api-key": api_key}, timeout=30, transport=transport

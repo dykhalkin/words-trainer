@@ -237,15 +237,32 @@ async def ended(database: db.Database, lesson_id: str, duration_seconds: int) ->
 async def finish(
     database: db.Database, lesson_id: str, result: dict[str, Any] | None
 ) -> dict[str, Any]:
-    async with database.connection() as conn:
+    async with database.connection() as conn, conn.transaction():
         row = await db.fetch_one(
             conn,
             """UPDATE talk_lessons SET status = 'finished', result = %s
                WHERE id = %s RETURNING *""",
             (Jsonb(result) if result else None, lesson_id),
         )
-    assert row is not None
+        assert row is not None
+        if result:  # A lesson prepared before this result does not build on it.
+            await conn.execute(
+                "DELETE FROM talk_lessons WHERE user_id = %s AND status = 'prepared'",
+                (row["user_id"],),
+            )
     return row
+
+
+async def skip_result(database: db.Database, user_id: int, lesson_id: str) -> bool:
+    """The learner goes on without the result of a finished call that could not be checked."""
+    async with database.connection() as conn:
+        row = await db.fetch_one(
+            conn,
+            """UPDATE talk_lessons SET status = 'finished'
+               WHERE id = %s AND user_id = %s AND status = 'ended' RETURNING id""",
+            (lesson_id, user_id),
+        )
+    return row is not None
 
 
 def plain(text: str) -> str:

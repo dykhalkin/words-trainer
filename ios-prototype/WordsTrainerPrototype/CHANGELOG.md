@@ -3,6 +3,16 @@
 What changed in each version of AiLang, newest first. Versions follow [SemVer](https://semver.org).
 `scripts/testflight.sh` sends the entry of the version it uploads to TestFlight as "What to Test".
 
+## 0.5.1 — 2026-12-29
+
+Fixed
+- Talk: if a call can't be checked, you can continue without its result instead of being stuck.
+- Talk: your next lesson always builds on your latest call, also when the app was closed during it.
+- Talk: after a failed connection the app no longer says that today's minutes are used up.
+- Talk: closing the screen while it connects no longer leaves a call open.
+- Lock Screen quiz: a word with the same meaning is never counted as a wrong answer.
+- Planning the Lock Screen quiz is faster with many words.
+
 ## 0.5.0 — 2026-12-26
 
 New
